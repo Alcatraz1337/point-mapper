@@ -1,0 +1,25 @@
+{
+  "name": "point-mapper",
+  "productName": "Point Mapper",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Turns a local picture into a circle-map composition, with PNG and PhotoCraft-ready SVG export.",
+  "author": "Point Mapper",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "dist": "electron-builder --win portable --publish never"
+  },
+  "build": {
+    "appId": "local.pointmapper",
+    "files": ["main.js", "preload.js", "src/**/*"],
+    "electronLanguages": ["en-US"],
+    "win": { "target": "portable" },
+    "portable": { "artifactName": "PointMapper-${version}.exe" }
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  }
+}
