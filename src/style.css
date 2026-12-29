@@ -20,6 +20,9 @@ summary { padding: 10px 12px; font-weight: 600; cursor: pointer; }
 input[type=range] { width: 100%; margin: 0; accent-color: var(--accent); }
 input[type=checkbox] { accent-color: var(--accent); margin: 0; }
 select, input[type=text] { width: 100%; }
+.swatch { display: flex; justify-content: space-between; align-items: center; color: var(--dim); }
+input[type=color] { width: 44px; height: 24px; padding: 2px; background: var(--field); border: 1px solid var(--line); border-radius: 4px; }
+.row.off { opacity: .45; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .hint { margin: 0; color: var(--dim); }
 main { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; }

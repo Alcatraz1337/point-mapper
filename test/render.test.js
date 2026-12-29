@@ -4,7 +4,7 @@ const C = require('../src/core.js');
 const R = require('../src/render.js');
 
 const PIC = 'data:image/png;base64,AAAA';
-const pts = (n) => Array.from({ length: n }, (_, i) => ({ x: (i % 20) * 50, y: Math.floor(i / 20) * 50, r: 9, score: 1 }));
+const pts = (n) => Array.from({ length: n }, (_, i) => ({ x: (i % 20) * 50, y: Math.floor(i / 20) * 50, r: 9, score: 1, hex: '#336699', light: 0.4, rank: i + 1 }));
 
 test('SVG escapes corner text and drops characters XML forbids', () => {
   const s = { ...C.defaults(), cornerTL: `A & B <c> "d"\u0001` };
@@ -21,9 +21,11 @@ test('SVG has named groups with the picture first', () => {
 });
 
 test('the busiest settings stay under PhotoCraft\'s 2,000-element limit', () => {
-  const s = { ...C.defaults(), connectDistance: 400, chainCount: 20 };
+  for (const connectStyle of ['reach', 'triangles', 'constellation', 'tree', 'nearest']) {
+  const s = { ...C.defaults(), connectDistance: 400, chainCount: 20, connectStyle, pointColour: 'picture' };
   const svg = R.toSVG(C.buildScene(1400, 2000, s, pts(300), pts(50)), 1400, 2000, PIC);
-  assert.ok((svg.match(/<(circle|rect|path|text|image|g) /g) || []).length < 2000);
+  assert.ok((svg.match(/<(circle|rect|path|text|image|g) /g) || []).length < 2000, connectStyle);
+  }
 });
 
 test('switched-off parts disappear', () => {

@@ -27,12 +27,15 @@
 
 | Signal orange | Ink on paper | Phosphor green |
 |:---:|:---:|:---:|
-| ![Orange squares linked by lines over the wave](docs/images/example-signal.jpg) | ![Black circles over a pale version of the wave](docs/images/example-ink.jpg) | ![A green network of circles over a darkened wave](docs/images/example-phosphor.jpg) |
-| Square points, looking for contrast | Circles, looking for dark areas | Circles, looking for bright areas |
+| ![Orange squares joined into a triangle mesh over the wave](docs/images/example-signal.jpg) | ![Black circles over a pale version of the wave](docs/images/example-ink.jpg) | ![Green circles joined by a branching tree over a darkened wave](docs/images/example-phosphor.jpg) |
+| **Triangles** between points, labelled by rank | **Constellation** lines, labelled by brightness | A **tree** joining bright areas, labelled by colour code |
 
 ## Features
 
 - **Finds the interesting spots for you.** Points land where the picture has the most contrast, light or shadow.
+- **Five ways to connect them.** Everything within reach, a triangle mesh, a constellation, a branching tree, or each point's nearest two.
+- **Labels that measure the picture.** Show position, colour code, brightness, rank, or your own mix.
+- **Your colours.** Pick your own line and background colours, or tint each point from the picture.
 - **Live preview.** Every control redraws the artboard as you move it.
 - **Exact values.** Click the number beside any slider and type.
 - **Randomize all.** Get a new look in one click, without losing your picture, text or layout.
@@ -43,7 +46,7 @@
 
 ## Quick start
 
-1. Download `PointMapper-1.0.0.exe` from the [latest release](https://github.com/Alcatraz1337/point-mapper/releases/latest) and double-click it. There is nothing to install.
+1. Download the `.exe` from the [latest release](https://github.com/Alcatraz1337/point-mapper/releases/latest) and double-click it. There is nothing to install.
 2. Press **Open picture**, drop a picture on the window, or paste one.
 3. Move the sliders, or press **Randomize all** until something catches your eye.
 4. Press **Save PNG**, **Save SVG** or **Open in PhotoCraft**.
@@ -59,17 +62,39 @@
 |---|---|
 | **Picture** | Opacity over the palette's background colour |
 | **Artboard** | Portrait 1200 × 1600, Square 1080 × 1080, Landscape 1920 × 1080, Story 1080 × 1920, Poster 1400 × 2000 |
-| **Palette** | Bone on black, Ink on paper, Signal orange, Cobalt on white, Phosphor green |
+| **Palette** | Bone on black, Ink on paper, Signal orange, Cobalt on white, Phosphor green, or custom colours; points in the line colour or tinted from the picture |
 | **Detection** | What to look for, block size, threshold, most points, spacing |
-| **Points** | Circle or square, smallest and largest size, outline, size seed, label size, overlay opacity |
-| **Connections** | How far lines reach, and their weight |
+| **Points** | Circle or square, smallest and largest size, outline, size seed, label type and size, overlay opacity |
+| **Connections** | Style, how far lines reach (for *All within reach*), and their weight |
 | **Circle chain** | Number of circles, angle, centre radius, size ratio, crossing marks |
 | **Crosshair** | Frame size, dash, line, and the star in the middle |
 | **Pixel zones** | Pixel size, zone size, outline, undo and clear |
 | **Frame text** | A line of text in each corner, and its size |
 | **Noise** | Amount of film grain |
 
-**Randomize all** leaves the picture, artboard size, frame text, pixel zones and circle chain as they are.
+**Randomize all** leaves the picture, artboard size, frame text, pixel zones and circle chain as they are. It also keeps custom colours, a custom label, and labels or lines you've turned off.
+
+### Line styles
+
+| Style | What it draws |
+|---|---|
+| **All within reach** | A line between every pair closer than **Reach** |
+| **Triangles** | A mesh of triangles with no crossing lines |
+| **Constellation** | A lighter version of the mesh, joining only clear neighbours |
+| **Tree** | The shortest set of lines that joins every point |
+| **Nearest two** | Each point to its two closest |
+
+### Labels
+
+| Label | Example | Meaning |
+|---|---|---|
+| **Position** | `412,88` | Pixels from the artboard's top left |
+| **Colour code** | `#C8A15A` | Average colour of the area around the point |
+| **Brightness** | `L 72%` | Average brightness of that area |
+| **Rank** | `014` | Order of strength, starting at 001 |
+| **Custom** | `014 / #C8A15A` | Your own text, using `{x}` `{y}` `{hex}` `{light}` `{rank}` |
+
+Colours and brightness are measured on the picture itself, before opacity, noise and pixel zones.
 
 ### Keyboard
 
@@ -93,7 +118,7 @@ While typing a slider value:
 
 - Light lines fade on pale pictures. Lower the picture's opacity, or use a dark-ink palette such as Ink on paper.
 - Too crowded? Raise **Spacing** or **Threshold** before lowering **Most points**.
-- Set **Reach** to 0 to remove the connecting lines.
+- Set the line **Style** to None to remove the connecting lines.
 - Like the layout but not the sizes? Change only **Size seed**.
 
 ## Using it with PhotoCraft
@@ -117,7 +142,7 @@ The lines are combined because PhotoCraft flattens an SVG with more than 2,000 e
 2. Each block is scored by its contrast, its brightness, or both.
 3. Starting from the strongest block, points are placed until the limit is reached, skipping any that are too close to another.
 4. Stronger spots get larger shapes, with some variation from the size seed.
-5. Points within reach of each other are connected.
+5. Points are connected in the chosen style: by distance, or as a Delaunay mesh, Gabriel graph, minimum spanning tree or nearest neighbours.
 
 The preview, PNG and SVG are all drawn from the same list of shapes, which keeps them in step.
 

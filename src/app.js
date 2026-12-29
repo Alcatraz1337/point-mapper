@@ -1,5 +1,5 @@
 (() => {
-  const { PALETTES, ARTBOARDS, SECTIONS } = Core;
+  const { ARTBOARDS, SECTIONS } = Core;
   const $ = (id) => document.getElementById(id);
   // CPU drawing throughout: Chromium's GPU and CPU edges differ, so a saved PNG could differ from the preview.
   const board = $('board'), ctx = board.getContext('2d', { willReadFrequently: true });
@@ -22,7 +22,7 @@
   /** Fills the base canvas with the picture, cropped to cover the artboard. */
   function drawPicture(w, h, opacity) {
     base.width = w; base.height = h;
-    baseCtx.fillStyle = PALETTES[settings.palette].bg;
+    baseCtx.fillStyle = Core.colours(settings).bg;
     baseCtx.fillRect(0, 0, w, h);
     const { bitmap } = picture, iw = bitmap.width, ih = bitmap.height, k = Math.max(w / iw, h / ih);
     baseCtx.globalAlpha = opacity;
@@ -33,23 +33,23 @@
 
   function render() {
     queued = false;
-    const { w, h } = size(), s = settings;
+    const { w, h } = size(), s = settings, { bg } = Core.colours(s);
     if (board.width !== w || board.height !== h) { board.width = w; board.height = h; }
     $('empty').hidden = !!picture;
     for (const id of ['png', 'svg', 'photocraft']) $(id).disabled = !picture;
     $('zoneCount').textContent = zones.length === 1 ? '1 zone placed' : `${zones.length} zones placed`;
     $('undoZone').disabled = $('clearZones').disabled = !zones.length;
     if (!picture) {
-      ctx.fillStyle = PALETTES[s.palette].bg;
+      ctx.fillStyle = bg;
       ctx.fillRect(0, 0, w, h);
       return null;
     }
-    const blocks = memo('blocks', [picture.id, w, h, s.blockSize, s.palette], () => {
+    const blocks = memo('blocks', [picture.id, w, h, s.blockSize, bg], () => {
       cache.base = null;
       drawPicture(w, h, 1);
       return Core.analyse(baseCtx.getImageData(0, 0, w, h).data, w, h, s.blockSize);
     });
-    memo('base', [picture.id, w, h, s.palette, s.imageOpacity, s.noise, zones, zones.length && [s.pixelSize, s.zoneSize]], () => {
+    memo('base', [picture.id, w, h, bg, s.imageOpacity, s.noise, zones, zones.length && [s.pixelSize, s.zoneSize]], () => {
       drawPicture(w, h, s.imageOpacity);
       if (zones.length || s.noise > 0) {
         const px = baseCtx.getImageData(0, 0, w, h);
@@ -134,6 +134,18 @@
   }
 
   const sync = [];
+  const gates = [];
+  const refreshGates = () => gates.forEach((f) => f());
+  /** Greys out a control whose `when` condition isn't met. */
+  function gate(c, row) {
+    if (c.when) gates.push(() => {
+      const off = settings[c.when[0]] !== c.when[1];
+      row.classList.toggle('off', off);
+      row.querySelectorAll('input, select').forEach((i) => { i.disabled = off; });
+    });
+    return row;
+  }
+
   function control(c) {
     const set = (v) => {
       if (c.key === 'artboard') { // Keep zones over the same part of the composition.
@@ -141,8 +153,20 @@
         zones = zones.map((z) => ({ x: (z.x / from.w) * to.w, y: (z.y / from.h) * to.h }));
       }
       settings = { ...settings, [c.key]: v };
+      refreshGates();
       redraw();
     };
+    if (c.type === 'color') {
+      const input = el('input', { type: 'color', oninput: () => {
+        // Editing either colour starts a custom palette from the one on screen.
+        const { ink, bg } = Core.colours(settings);
+        settings = { ...settings, customInk: ink, customBg: bg, palette: 'custom', [c.key]: input.value };
+        syncAll();
+        redraw();
+      } });
+      sync.push(() => { input.value = Core.colours(settings)[c.key === 'customInk' ? 'ink' : 'bg']; });
+      return el('label', { className: 'swatch' }, c.label, input);
+    }
     if (c.type === 'toggle') {
       const input = el('input', { type: 'checkbox', onchange: () => set(input.checked) });
       sync.push(() => { input.checked = settings[c.key]; });
@@ -173,7 +197,7 @@
       head.append(field);
       sync.push(show);
     } else if (c.type === 'choice') {
-      input = el('select', { onchange: () => set(input.value) }, ...c.options.map(([value, label]) => el('option', { value }, label)));
+      input = el('select', { onchange: () => { set(input.value); if (c.key === 'palette') syncAll(); } }, ...c.options.map(([value, label]) => el('option', { value }, label)));
     } else {
       input = el('input', { type: 'text', maxLength: 80, oninput: () => set(input.value) });
     }
@@ -182,9 +206,11 @@
     return el(c.type === 'range' ? 'div' : 'label', { className: 'row' }, head, input);
   }
 
+  const syncAll = () => { sync.forEach((f) => f()); refreshGates(); };
+
   const startOpen = ['image', 'artboard', 'palette', 'detection', 'shapes', 'connections'];
   for (const s of SECTIONS) {
-    const body = el('div', { className: 'body' }, ...s.controls.map(control));
+    const body = el('div', { className: 'body' }, ...s.controls.map((c) => gate(c, control(c))));
     if (s.id === 'pixelate') {
       body.prepend(el('p', { className: 'hint' }, 'Click the artboard to pixelate an area.'));
       body.append(
@@ -193,13 +219,14 @@
           el('button', { id: 'clearZones', onclick: () => { zones = []; redraw(); } }, 'Clear')),
         el('p', { id: 'zoneCount', className: 'hint' }));
     }
+    if (s.id === 'shapes') body.querySelector('input[type=text]:not(.value)').title = 'Can include {x} {y} {hex} {light} {rank}';
     $('controls').append(el('details', { open: startOpen.includes(s.id) }, el('summary', {}, s.title), body));
   }
-  sync.forEach((f) => f());
+  syncAll();
 
   $('random').onclick = () => {
     settings = Core.randomize(settings, Math.random);
-    sync.forEach((f) => f());
+    syncAll();
     redraw();
   };
   for (const id of ['open', 'png', 'svg', 'photocraft']) $(id).onclick = () => run(id);

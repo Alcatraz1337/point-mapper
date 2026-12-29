@@ -19,9 +19,12 @@
     poster: { name: 'Poster (1400 × 2000)', w: 1400, h: 2000 },
   };
 
-  // `rnd` narrows what Randomize All may pick.
+  // `rnd` narrows what Randomize All may pick; a choice already outside it is left alone.
+  // `when` [key, value] greys a control out unless that setting has that value.
   const range = (key, label, min, max, step, def, rnd) => ({ type: 'range', key, label, min, max, step, def, rnd: rnd || [min, max] });
-  const choice = (key, label, options, def) => ({ type: 'choice', key, label, options, def });
+  const choice = (key, label, options, def, rnd) => ({ type: 'choice', key, label, options, def, rnd: rnd || options.map((o) => o[0]) });
+  const color = (key, label, def) => ({ type: 'color', key, label, def });
+  const only = (when, c) => ({ ...c, when });
   const toggle = (key, label, def) => ({ type: 'toggle', key, label, def });
   const text = (key, label, def) => ({ type: 'text', key, label, def });
   const names = (o) => Object.entries(o).map(([k, v]) => [k, v.name]);
@@ -29,7 +32,12 @@
   const SECTIONS = [
     { id: 'image', title: 'Picture', controls: [range('imageOpacity', 'Opacity', 0, 1, 0.01, 0.85, [0.5, 1])] },
     { id: 'artboard', title: 'Artboard', keep: true, controls: [choice('artboard', 'Size', names(ARTBOARDS), 'portrait')] },
-    { id: 'palette', title: 'Palette', controls: [choice('palette', 'Colours', names(PALETTES), 'bone')] },
+    { id: 'palette', title: 'Palette', controls: [
+      choice('palette', 'Colours', [...names(PALETTES), ['custom', 'Custom']], 'bone', Object.keys(PALETTES)),
+      color('customInk', 'Lines and text', PALETTES.bone.ink),
+      color('customBg', 'Background', PALETTES.bone.bg),
+      choice('pointColour', 'Point colour', [['ink', 'Same as lines'], ['picture', 'From the picture']], 'ink'),
+    ] },
     { id: 'detection', title: 'Detection', controls: [
       choice('mode', 'Look for', [['combined', 'Contrast and light'], ['contrast', 'Contrast'], ['bright', 'Bright areas'], ['dark', 'Dark areas']], 'combined'),
       range('blockSize', 'Block size', 6, 64, 1, 16, [8, 40]),
@@ -43,11 +51,14 @@
       range('maxRadius', 'Largest', 2, 150, 1, 24, [14, 80]),
       range('stroke', 'Outline', 0.25, 6, 0.25, 1, [0.5, 2.5]),
       range('seed', 'Size seed', 1, 999, 1, 42),
+      choice('labelKind', 'Label', [['position', 'Position'], ['colour', 'Colour code'], ['brightness', 'Brightness'], ['rank', 'Rank'], ['custom', 'Custom'], ['none', 'None']], 'position', ['position', 'colour', 'brightness', 'rank']),
+      only(['labelKind', 'custom'], text('customLabel', 'Custom label', '{rank} / {hex}')),
       range('labelSize', 'Label size', 5, 32, 1, 10, [8, 14]),
       range('overlayOpacity', 'Overlay opacity', 0, 1, 0.01, 1, [0.7, 1]),
     ] },
     { id: 'connections', title: 'Connections', controls: [
-      range('connectDistance', 'Reach', 0, 400, 1, 150, [60, 260]),
+      choice('connectStyle', 'Style', [['reach', 'All within reach'], ['triangles', 'Triangles'], ['constellation', 'Constellation'], ['tree', 'Tree'], ['nearest', 'Nearest two'], ['none', 'None']], 'reach', ['reach', 'triangles', 'constellation', 'tree', 'nearest']),
+      only(['connectStyle', 'reach'], range('connectDistance', 'Reach', 0, 400, 1, 150, [60, 260])),
       range('lineWeight', 'Line weight', 0.2, 5, 0.1, 0.8, [0.4, 2]),
     ] },
     { id: 'chain', title: 'Circle chain', keep: true, controls: [
@@ -82,6 +93,8 @@
     { id: 'noise', title: 'Noise', controls: [range('noise', 'Amount', 0, 1, 0.01, 0.12, [0, 0.4])] },
   ];
 
+  const colours = (s) => (s.palette === 'custom' ? { bg: s.customBg, ink: s.customInk } : PALETTES[s.palette]);
+
   const defaults = () => Object.fromEntries(SECTIONS.flatMap((s) => s.controls.map((c) => [c.key, c.def])));
 
   function rng(seed) {
@@ -94,21 +107,35 @@
     };
   }
 
-  /** Mean brightness and its standard deviation (0–255) for each block, edge blocks included. */
+  /** Mean brightness and its standard deviation (0–255), and mean colour, for each block, edge blocks included. */
   function analyse(rgba, w, h, block) {
     const out = [];
     for (let y0 = 0; y0 < h; y0 += block) for (let x0 = 0; x0 < w; x0 += block) {
       const x1 = Math.min(w, x0 + block), y1 = Math.min(h, y0 + block);
-      let sum = 0, sq = 0;
+      let sum = 0, sq = 0, r = 0, g = 0, b = 0;
       for (let y = y0; y < y1; y++) for (let x = x0, i = (y * w + x0) * 4; x < x1; x++, i += 4) {
         const v = 0.2126 * rgba[i] + 0.7152 * rgba[i + 1] + 0.0722 * rgba[i + 2];
-        sum += v; sq += v * v;
+        sum += v; sq += v * v; r += rgba[i]; g += rgba[i + 1]; b += rgba[i + 2];
       }
       const n = (x1 - x0) * (y1 - y0), mean = sum / n, dev = Math.sqrt(Math.max(0, sq / n - mean * mean));
       // Rounding error on flat blocks would otherwise count as faint contrast.
-      out.push({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, brightness: mean < 1e-6 ? 0 : mean, contrast: dev < 0.01 ? 0 : dev });
+      out.push({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, brightness: mean < 1e-6 ? 0 : mean, contrast: dev < 0.01 ? 0 : dev, rgb: [r / n, g / n, b / n] });
     }
     return out;
+  }
+
+  const toHex = (rgb) => '#' + rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+
+  /** The same hue, made light enough (or dark enough) to read against `bg`. */
+  function tint(hex, bg) {
+    const parse = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255);
+    const hsl = (c) => { const v = parse(c), hi = Math.max(...v), lo = Math.min(...v); return { v, hi, lo, l: (hi + lo) / 2 }; };
+    const { v, hi, lo, l } = hsl(hex), d = hi - lo;
+    const sat = d === 0 ? 0 : Math.min(1, (d / (1 - Math.abs(2 * l - 1))) * 1.3);
+    const light = hsl(bg).l < 0.5 ? Math.max(l, 0.7) : Math.min(l, 0.35);
+    // Rebuild from each channel's place between the lowest and highest, which is what fixes the hue.
+    const c = (1 - Math.abs(2 * light - 1)) * sat;
+    return toHex(v.map((x) => Math.min(1, Math.max(0, light - c / 2 + (d === 0 ? 0 : ((x - lo) / d) * c))) * 255));
   }
 
   const SCORE = {
@@ -120,7 +147,7 @@
 
   /** Strongest blocks first, skipping any too close to a point already placed. */
   function placePoints(blocks, s) {
-    const scored = blocks.map((b) => ({ x: b.x, y: b.y, raw: SCORE[s.mode](b) }));
+    const scored = blocks.map((b) => ({ x: b.x, y: b.y, raw: SCORE[s.mode](b), b }));
     const top = scored.reduce((m, b) => Math.max(m, b.raw), 0);
     if (top < 1) return [];
     const ranked = scored.filter((b) => b.raw > 0 && b.raw / top >= s.threshold / 100).sort((a, b) => b.raw - a.raw);
@@ -130,7 +157,7 @@
       if (pts.length >= s.maxPoints) break;
       if (pts.some((p) => Math.hypot(p.x - b.x, p.y - b.y) < s.minDistance)) continue;
       const score = b.raw / top;
-      pts.push({ x: b.x, y: b.y, r: (lo + (hi - lo) * score) * (0.6 + 0.8 * rand()), score });
+      pts.push({ x: b.x, y: b.y, r: (lo + (hi - lo) * score) * (0.6 + 0.8 * rand()), score, rank: pts.length + 1, light: b.b.brightness / 255, hex: toHex(b.b.rgb) });
     }
     return pts;
   }
@@ -140,6 +167,103 @@
     for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++)
       if (Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y) < maxDistance) pairs.push([i, j]);
     return pairs;
+  }
+
+  const orient = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  /** Positive when `d` is inside the circle through a, b, c (given in positive `orient` order). */
+  function inCircle(a, b, c, d) {
+    const ax = a.x - d.x, ay = a.y - d.y, bx = b.x - d.x, by = b.y - d.y, cx = c.x - d.x, cy = c.y - d.y;
+    return (ax * ax + ay * ay) * (bx * cy - cx * by) - (bx * bx + by * by) * (ax * cy - cx * ay) + (cx * cx + cy * cy) * (ax * by - bx * ay);
+  }
+
+  /**
+   * Delaunay mesh: sweep left to right building any triangulation, then flip edges until none is
+   * illegal. Points are block centres, so coordinates are whole or half pixels and both tests above
+   * are exact; grids, with four points on one circle everywhere, are therefore safe.
+   */
+  function triangles(pts) {
+    const order = pts.map((_, i) => i).sort((i, j) => pts[i].x - pts[j].x || pts[i].y - pts[j].y);
+    const o = (a, b, c) => orient(pts[a], pts[b], pts[c]);
+    const start = order.findIndex((p, i) => i > 1 && o(order[0], order[1], p) !== 0);
+    if (start < 0) return order.slice(1).map((p, i) => [order[i], p]);
+    const tris = [], line = order.slice(0, start), first = order[start];
+    if (o(line[0], line[1], first) < 0) line.reverse();
+    for (let i = 1; i < line.length; i++) tris.push([line[i - 1], line[i], first]);
+    let hull = [...line, first];
+    for (const p of order.slice(start + 1)) {
+      const n = hull.length, seen = hull.map((a, i) => o(a, hull[(i + 1) % n], p) < 0);
+      const from = seen.findIndex((v, i) => v && !seen[(i + n - 1) % n]);
+      let i = from;
+      for (; seen[i % n] && i < from + n; i++) tris.push([hull[(i + 1) % n], hull[i % n], p]);
+      const next = [p];
+      for (let k = i; k <= from + n; k++) next.push(hull[k % n]);
+      hull = next;
+    }
+    const edgeKey = (a, b) => (a < b ? a * pts.length + b : b * pts.length + a);
+    for (let flipped = true; flipped;) {
+      flipped = false;
+      const open = new Map(), stale = new Set();
+      for (let t = 0; t < tris.length; t++) for (let e = 0; e < 3; e++) {
+        if (stale.has(t)) break;
+        const [a, b, c] = [0, 1, 2].map((k) => tris[t][(e + k) % 3]), k = edgeKey(a, b), other = open.get(k);
+        if (!other) { open.set(k, { t, c }); continue; }
+        if (stale.has(other.t) || inCircle(pts[a], pts[b], pts[c], pts[other.c]) <= 0) continue;
+        tris[t] = [other.c, b, c];
+        tris[other.t] = [a, other.c, c];
+        stale.add(t).add(other.t);
+        flipped = true;
+      }
+    }
+    const edges = new Map();
+    for (const [a, b, c] of tris) for (const e of [[a, b], [b, c], [c, a]]) edges.set(edgeKey(...e), e);
+    return [...edges.values()];
+  }
+
+  /** Gabriel graph: a pair joins only if no other point is in or on the circle between them. */
+  function constellation(pts) {
+    return triangles(pts).filter(([i, j]) => pts.every((q, k) => k === i || k === j
+      || (q.x - pts[i].x) * (q.x - pts[j].x) + (q.y - pts[i].y) * (q.y - pts[j].y) > 0));
+  }
+
+  const dist2 = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
+
+  /** Minimum spanning tree (Prim). */
+  function tree(pts) {
+    const best = pts.map(() => ({ d: Infinity, from: -1 })), left = new Set(pts.keys()), pairs = [];
+    for (let at = 0; left.delete(at) && left.size;) {
+      let next = -1;
+      for (const i of left) {
+        const d = dist2(pts[at], pts[i]);
+        if (d < best[i].d) best[i] = { d, from: at };
+        if (next < 0 || best[i].d < best[next].d) next = i;
+      }
+      pairs.push([best[next].from, next]);
+      at = next;
+    }
+    return pairs;
+  }
+
+  function nearest(pts, count) {
+    const pairs = new Map();
+    pts.forEach((p, i) => pts.map((_, j) => j).filter((j) => j !== i).sort((a, b) => dist2(p, pts[a]) - dist2(p, pts[b])).slice(0, count)
+      .forEach((j) => pairs.set(`${Math.min(i, j)}-${Math.max(i, j)}`, [i, j])));
+    return [...pairs.values()];
+  }
+
+  /** Index pairs to join, for a connection style. */
+  function links(pts, style, reach) {
+    if (style === 'reach') return connect(pts, reach);
+    if (style === 'nearest') return nearest(pts, 2);
+    return { triangles, constellation, tree }[style]?.(pts) ?? [];
+  }
+
+  const position = (p) => `${Math.round(p.x)},${Math.round(p.y)}`;
+
+  function pointLabel(p, s) {
+    const hex = p.hex.toUpperCase(), light = `${Math.round(p.light * 100)}%`, rank = String(p.rank).padStart(3, '0');
+    const parts = { x: Math.round(p.x), y: Math.round(p.y), hex, light, rank };
+    return { position: position(p), colour: hex, brightness: `L ${light}`, rank, none: '',
+      custom: s.customLabel.replace(/\{(\w+)\}/g, (all, k) => (Object.hasOwn(parts, k) ? parts[k] : all)).trim() }[s.labelKind];
   }
 
   /** Circles along a line through the centre; each next centre sits on the previous circle's edge. */
@@ -168,18 +292,17 @@
 
   /** Everything drawn above the picture, bottom to top, as named groups; empty groups are left out. */
   function buildScene(w, h, s, points, zones) {
-    const ink = PALETTES[s.palette].ink, o = s.overlayOpacity, size = s.labelSize;
+    const { ink, bg } = colours(s), o = s.overlayOpacity, size = s.labelSize;
     const groups = [];
     const add = (name, items) => { if (items.length) groups.push({ name, items }); };
     const label = (x, y, str, opacity = o, anchor = 'start', px = size) => ({ t: 'text', x, y: y + px * 0.35, text: str, size: px, anchor, fill: ink, opacity });
-    const at = (p) => `${Math.round(p.x)},${Math.round(p.y)}`;
     const line = (segs, width, opacity, dash) => ({ t: 'path', segs, stroke: ink, width, opacity, dash });
-    const dot = (p, r, opacity) => ({ t: 'circle', x: p.x, y: p.y, r, fill: ink, opacity });
+    const dot = (p, r, opacity, fill = ink) => ({ t: 'circle', x: p.x, y: p.y, r, fill, opacity });
 
     add('Pixel zones', zones.flatMap((z) => {
       const x0 = Math.max(0, z.x - s.zoneSize), y0 = Math.max(0, z.y - s.zoneSize);
       const box = { t: 'rect', x: x0, y: y0, w: Math.min(w, z.x + s.zoneSize) - x0, h: Math.min(h, z.y + s.zoneSize) - y0, stroke: ink, width: 1, opacity: 0.5 * o };
-      return [...(s.zoneOutline ? [box] : []), label(z.x, z.y, at(z), o, 'middle')];
+      return [...(s.zoneOutline ? [box] : []), label(z.x, z.y, position(z), o, 'middle')];
     }));
 
     if (s.crosshairOn) {
@@ -202,24 +325,27 @@
         items.push(
           { t: 'circle', x: c.x, y: c.y, r: c.r, stroke: ink, width: s.stroke, opacity: 0.55 * o },
           line([[c.x - arm, c.y, c.x + arm, c.y], [c.x, c.y - arm, c.x, c.y + arm]], 0.75, 0.35 * o, [5, 5]),
-          dot(c, 2.25, 0.7 * o), label(c.x + arm + size * 0.5, c.y, at(c)));
+          dot(c, 2.25, 0.7 * o), label(c.x + arm + size * 0.5, c.y, position(c)));
       }
       if (s.chainMarks) circles.slice(1).flatMap((c, i) => intersections(circles[i], c)).forEach((p, i) =>
-        items.push(dot(p, s.chainMarkSize, o), label(p.x + s.chainMarkSize + size * 0.5, p.y, `${i + 1} / ${at(p)}`)));
+        items.push(dot(p, s.chainMarkSize, o), label(p.x + s.chainMarkSize + size * 0.5, p.y, `${i + 1} / ${position(p)}`)));
       add('Chain', items);
     }
 
     // One path: hundreds of separate lines would push PhotoCraft past its 2,000-element limit.
-    const pairs = connect(points, s.connectDistance);
+    const pairs = links(points, s.connectStyle, s.connectDistance);
     if (pairs.length) add('Connections', [line(pairs.map(([i, j]) => [points[i].x, points[i].y, points[j].x, points[j].y]), s.lineWeight, 0.8 * o)]);
 
-    add('Points', points.flatMap((p) => [
+    add('Points', points.flatMap((p) => {
+      const stroke = s.pointColour === 'picture' ? tint(p.hex, bg) : ink;
+      return [
       s.shape === 'square'
-        ? { t: 'rect', x: p.x - p.r, y: p.y - p.r, w: 2 * p.r, h: 2 * p.r, stroke: ink, width: s.stroke, opacity: (0.35 + 0.45 * p.score) * o }
-        : { t: 'circle', x: p.x, y: p.y, r: p.r, stroke: ink, width: s.stroke, opacity: (0.35 + 0.45 * p.score) * o },
-      dot(p, 2.5, (0.7 + 0.3 * p.score) * o),
-    ]));
-    add('Point labels', points.map((p) => label(p.x + p.r + size * 0.5, p.y, at(p))));
+        ? { t: 'rect', x: p.x - p.r, y: p.y - p.r, w: 2 * p.r, h: 2 * p.r, stroke, width: s.stroke, opacity: (0.35 + 0.45 * p.score) * o }
+        : { t: 'circle', x: p.x, y: p.y, r: p.r, stroke, width: s.stroke, opacity: (0.35 + 0.45 * p.score) * o },
+      dot(p, 2.5, (0.7 + 0.3 * p.score) * o, stroke),
+      ];
+    }));
+    add('Point labels', points.map((p) => [p, pointLabel(p, s)]).filter((l) => l[1]).map(([p, str]) => label(p.x + p.r + size * 0.5, p.y, str)));
 
     const m = Math.round(Math.min(w, h) * 0.035), fs = s.frameTextSize;
     add('Frame text', [
@@ -244,11 +370,11 @@
       if (c.type === 'range') {
         const [lo, hi] = c.rnd, steps = Math.floor((hi - lo) / c.step + 1e-9);
         out[c.key] = +(lo + Math.floor(rand() * (steps + 1)) * c.step).toFixed(4);
-      } else if (c.type === 'choice') out[c.key] = c.options[Math.floor(rand() * c.options.length)][0];
+      } else if (c.type === 'choice') { if (c.rnd.includes(s[c.key])) out[c.key] = c.rnd[Math.floor(rand() * c.rnd.length)]; }
       else if (c.type === 'toggle') out[c.key] = rand() < 0.65;
     }
     return out;
   }
 
-  return { PALETTES, ARTBOARDS, SECTIONS, defaults, rng, analyse, placePoints, connect, chain, intersections, buildScene, parseValue, randomize };
+  return { PALETTES, ARTBOARDS, SECTIONS, colours, defaults, rng, tint, analyse, placePoints, connect, links, pointLabel, chain, intersections, buildScene, parseValue, randomize };
 });
