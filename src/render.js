@@ -46,13 +46,11 @@
   }
 
   function toSVG(scene, w, h, picture) {
+    const image = picture ? `<g id="Picture">\n<image x="0" y="0" width="${w}" height="${h}" xlink:href="${picture}"/>\n</g>\n` : '';
     const groups = scene.map((g) => `<g id="${g.name}">\n${g.items.map(element).join('\n')}\n</g>`);
     return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
-<g id="Picture">
-<image x="0" y="0" width="${w}" height="${h}" xlink:href="${picture}"/>
-</g>
-${groups.join('\n')}
+${image}${groups.join('\n')}
 </svg>
 `;
   }
@@ -62,8 +60,9 @@ ${groups.join('\n')}
     for (const z of zones) {
       const x0 = Math.max(0, Math.round(z.x - half)), y0 = Math.max(0, Math.round(z.y - half));
       const x1 = Math.min(w, Math.round(z.x + half)), y1 = Math.min(h, Math.round(z.y + half));
-      for (let cy = y0; cy < y1; cy += px) for (let cx = x0; cx < x1; cx += px) {
-        const ex = Math.min(x1, cx + px), ey = Math.min(y1, cy + px), sum = [0, 0, 0];
+      const edge = (from, i, end) => Math.min(end, Math.round(from + i * px)); // Enlarged cells can be fractional.
+      for (let j = 0; edge(y0, j, y1) < y1; j++) for (let i = 0; edge(x0, i, x1) < x1; i++) {
+        const cx = edge(x0, i, x1), cy = edge(y0, j, y1), ex = edge(x0, i + 1, x1), ey = edge(y0, j + 1, y1), sum = [0, 0, 0];
         for (let y = cy; y < ey; y++) for (let x = cx; x < ex; x++) for (let c = 0; c < 3; c++) sum[c] += d[(y * w + x) * 4 + c];
         const count = (ex - cx) * (ey - cy);
         for (let y = cy; y < ey; y++) for (let x = cx; x < ex; x++) for (let c = 0; c < 3; c++) d[(y * w + x) * 4 + c] = sum[c] / count;
@@ -71,14 +70,21 @@ ${groups.join('\n')}
     }
   }
 
-  /** Adds the same monochrome film grain every time; `amount` is 0–1. */
-  function grain(d, amount) {
+  /** Adds the same monochrome film grain every time; `amount` is 0–1. Enlarged by `k`, each grain covers `k` pixels. */
+  function grain(d, amount, w = d.length / 4, h = 1, k = 1) {
     if (amount <= 0) return;
     let t = 0x9e3779b9;
-    for (let i = 0; i < d.length; i += 4) {
+    const gw = Math.round(w / k), noise = new Float32Array(gw * Math.round(h / k));
+    for (let i = 0; i < noise.length; i++) {
       t ^= t << 13; t ^= t >>> 17; t ^= t << 5;
-      const v = ((t >>> 0) / 4294967296 - 0.5) * 150 * amount;
-      d[i] += v; d[i + 1] += v; d[i + 2] += v;
+      noise[i] = ((t >>> 0) / 4294967296 - 0.5) * 150 * amount;
+    }
+    for (let y = 0, i = 0; y < h; y++) {
+      const row = Math.min(noise.length / gw - 1, Math.floor(y / k)) * gw;
+      for (let x = 0; x < w; x++, i += 4) {
+        const v = noise[row + Math.min(gw - 1, Math.floor(x / k))];
+        d[i] += v; d[i + 1] += v; d[i + 2] += v;
+      }
     }
   }
 

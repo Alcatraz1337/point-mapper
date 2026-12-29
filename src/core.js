@@ -29,8 +29,9 @@
   const text = (key, label, def) => ({ type: 'text', key, label, def });
   const names = (o) => Object.entries(o).map(([k, v]) => [k, v.name]);
 
+  // `keep` sections start locked against Randomize All; `fixed` ones are never randomized.
   const SECTIONS = [
-    { id: 'image', title: 'Picture', controls: [range('imageOpacity', 'Opacity', 0, 1, 0.01, 0.85, [0.5, 1])] },
+    { id: 'image', title: 'Picture', controls: [range('imageOpacity', 'Opacity', 0, 1, 0.01, 0.6, [0.4, 0.9])] },
     { id: 'artboard', title: 'Artboard', keep: true, controls: [choice('artboard', 'Size', names(ARTBOARDS), 'portrait')] },
     { id: 'palette', title: 'Palette', controls: [
       choice('palette', 'Colours', [...names(PALETTES), ['custom', 'Custom']], 'bone', Object.keys(PALETTES)),
@@ -54,6 +55,7 @@
       choice('labelKind', 'Label', [['position', 'Position'], ['colour', 'Colour code'], ['brightness', 'Brightness'], ['rank', 'Rank'], ['custom', 'Custom'], ['none', 'None']], 'position', ['position', 'colour', 'brightness', 'rank']),
       only(['labelKind', 'custom'], text('customLabel', 'Custom label', '{rank} / {hex}')),
       range('labelSize', 'Label size', 5, 32, 1, 10, [8, 14]),
+      toggle('labelTidy', 'Tidy labels', true),
       range('overlayOpacity', 'Overlay opacity', 0, 1, 0.01, 1, [0.7, 1]),
     ] },
     { id: 'connections', title: 'Connections', controls: [
@@ -63,12 +65,12 @@
     ] },
     { id: 'chain', title: 'Circle chain', keep: true, controls: [
       toggle('chainOn', 'Show chain', true),
-      range('chainCount', 'Circles', 1, 20, 1, 11),
+      range('chainCount', 'Circles', 1, 20, 1, 11, [3, 15]),
       range('chainAngle', 'Angle', 0, 180, 1, 45),
-      range('chainRadius', 'Centre radius', 20, 500, 1, 250),
-      range('chainRatio', 'Size ratio', 0.4, 1.3, 0.01, 0.79),
+      range('chainRadius', 'Centre radius', 20, 500, 1, 250, [120, 380]),
+      range('chainRatio', 'Size ratio', 0.4, 1.3, 0.01, 0.79, [0.6, 1.1]),
       toggle('chainMarks', 'Mark crossings', true),
-      range('chainMarkSize', 'Mark size', 1, 20, 0.5, 5),
+      range('chainMarkSize', 'Mark size', 1, 20, 0.5, 5, [2, 9]),
     ] },
     { id: 'crosshair', title: 'Crosshair', controls: [
       toggle('crosshairOn', 'Show crosshair', true),
@@ -79,11 +81,11 @@
       range('starPoints', 'Star lines', 1, 12, 1, 4, [2, 10]),
     ] },
     { id: 'pixelate', title: 'Pixel zones', keep: true, controls: [
-      range('pixelSize', 'Pixel size', 2, 64, 1, 16),
-      range('zoneSize', 'Zone size', 20, 400, 1, 100),
+      range('pixelSize', 'Pixel size', 2, 64, 1, 16, [6, 40]),
+      range('zoneSize', 'Zone size', 20, 400, 1, 100, [40, 200]),
       toggle('zoneOutline', 'Outline zones', true),
     ] },
-    { id: 'text', title: 'Frame text', keep: true, controls: [
+    { id: 'text', title: 'Frame text', keep: true, fixed: true, controls: [
       text('cornerTL', 'Top left', 'Project'),
       text('cornerTR', 'Top right', 'Your name'),
       text('cornerBL', 'Bottom left', 'yourwebsite.com'),
@@ -91,11 +93,54 @@
       range('frameTextSize', 'Text size', 8, 80, 1, 18),
     ] },
     { id: 'noise', title: 'Noise', controls: [range('noise', 'Amount', 0, 1, 0.01, 0.12, [0, 0.4])] },
+    { id: 'export', title: 'Export', keep: true, fixed: true, controls: [
+      toggle('exportPicture', 'Include the picture', true),
+      choice('pngSize', 'PNG size', [['1', 'Artboard size'], ['2', '2 × larger'], ['4', '4 × larger'], ['a4', 'A4 print, 300 DPI'], ['a3', 'A3 print, 300 DPI'], ['a2', 'A2 print, 300 DPI']], '1'),
+      range('videoSeconds', 'Video seconds', 2, 20, 1, 6),
+      choice('videoFormat', 'Video type', [['mp4', 'MP4'], ['webm', 'WebM']], 'mp4'),
+    ] },
   ];
 
   const colours = (s) => (s.palette === 'custom' ? { bg: s.customBg, ink: s.customInk } : PALETTES[s.palette]);
 
   const defaults = () => Object.fromEntries(SECTIONS.flatMap((s) => s.controls.map((c) => [c.key, c.def])));
+
+  /** Settings from an untrusted source: known keys only, each valid or back to its default. */
+  function clean(raw) {
+    const out = defaults(), from = raw && typeof raw === 'object' ? raw : {};
+    for (const c of SECTIONS.flatMap((s) => s.controls)) {
+      const v = Object.hasOwn(from, c.key) ? from[c.key] : undefined;
+      if (c.type === 'range' && Number.isFinite(v)) out[c.key] = Math.min(c.max, Math.max(c.min, v));
+      else if (c.type === 'choice' && c.options.some((o) => o[0] === v)) out[c.key] = v;
+      else if (c.type === 'toggle' && typeof v === 'boolean') out[c.key] = v;
+      else if (c.type === 'text' && typeof v === 'string') out[c.key] = v.slice(0, 80);
+      else if (c.type === 'color' && /^#[0-9a-f]{6}$/i.test(v)) out[c.key] = v;
+    }
+    return out;
+  }
+
+  /** Undo and redo. `record` takes the state before a change; quick repeats of one `tag` count as one step. */
+  function createHistory(limit = 200) {
+    let past = [], future = [], lastTag = null, lastTime = 0;
+    const move = (from, to, current) => {
+      if (!from.length) return null;
+      lastTag = null;
+      to.push(current);
+      return from.pop();
+    };
+    return {
+      record(state, tag, now) {
+        const same = tag === lastTag && now - lastTime < 700;
+        lastTag = tag; lastTime = now; future = [];
+        if (!same && past.push(state) > limit) past.shift();
+      },
+      undo: (current) => move(past, future, current),
+      redo: (current) => move(future, past, current),
+      canUndo: () => past.length > 0,
+      canRedo: () => future.length > 0,
+      map(fn) { past = past.map(fn); future = future.map(fn); },
+    };
+  }
 
   function rng(seed) {
     let t = seed >>> 0;
@@ -290,6 +335,32 @@
     return [{ x: x + (k * dy) / d, y: y - (k * dx) / d }, { x: x - (k * dy) / d, y: y + (k * dx) / d }];
   }
 
+  // Arial advance widths, as a share of the font size; anything else counts as a wide character.
+  const WIDTHS = [[' ,./:;|!\'ijlftI()[]', 0.3], ['0123456789#abcdeghknopqrsuvxyzL?_+-=$"*', 0.57], ['ABCDEFGHJKNOPQRSTUVXYZwm&{}<>', 0.79], ['MW%@', 1.02]];
+  const textWidth = (str, size) => size * [...str].reduce((n, ch) => n + (WIDTHS.find((w) => w[0].includes(ch))?.[1] ?? 1), 0);
+  function textBox(i) {
+    const w = textWidth(i.text, i.size), x = i.x - { start: 0, middle: w / 2, end: w }[i.anchor];
+    return [x, i.y - i.size * 0.8, x + w, i.y + i.size * 0.25];
+  }
+  const overlaps = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+
+  /** Strongest point first, puts each label in the clearest of eight spots; drops it if every spot is taken. */
+  function tidyLabels(entries, points, taken, w, h, make) {
+    const used = [...taken], out = [], circles = points.map((p) => [p.x - p.r, p.y - p.r, p.x + p.r, p.y + p.r]);
+    for (const [p, str, size] of entries) {
+      const gap = size * 0.5, side = p.r + gap, up = p.r + size * 0.75, d = p.r * 0.71 + gap;
+      let best = null, cost = Infinity;
+      for (const [dx, dy, anchor] of [[side, 0, 'start'], [-side, 0, 'end'], [d, -d, 'start'], [d, d, 'start'], [-d, -d, 'end'], [-d, d, 'end'], [0, -up, 'middle'], [0, up, 'middle']]) {
+        const item = make(p.x + dx, p.y + dy, str, anchor), b = textBox(item);
+        if (b[0] < 0 || b[1] < 0 || b[2] > w || b[3] > h || used.some((u) => overlaps(u, b))) continue;
+        const c = circles.reduce((n, k) => n + overlaps(k, b), 0);
+        if (c < cost) { best = [item, b]; cost = c; }
+      }
+      if (best) { out.push(best[0]); used.push(best[1]); }
+    }
+    return out;
+  }
+
   /** Everything drawn above the picture, bottom to top, as named groups; empty groups are left out. */
   function buildScene(w, h, s, points, zones) {
     const { ink, bg } = colours(s), o = s.overlayOpacity, size = s.labelSize;
@@ -345,13 +416,17 @@
       dot(p, 2.5, (0.7 + 0.3 * p.score) * o, stroke),
       ];
     }));
-    add('Point labels', points.map((p) => [p, pointLabel(p, s)]).filter((l) => l[1]).map(([p, str]) => label(p.x + p.r + size * 0.5, p.y, str)));
-
     const m = Math.round(Math.min(w, h) * 0.035), fs = s.frameTextSize;
-    add('Frame text', [
+    const frame = [
       [m, m + fs / 2, s.cornerTL, 'start'], [w - m, m + fs / 2, s.cornerTR, 'end'],
       [m, h - m - fs / 2, s.cornerBL, 'start'], [w - m, h - m - fs / 2, s.cornerBR, 'end'],
-    ].filter((c) => c[2].trim()).map(([x, y, str, anchor]) => label(x, y, str, o, anchor, fs)));
+    ].filter((c) => c[2].trim()).map(([x, y, str, anchor]) => label(x, y, str, o, anchor, fs));
+    const entries = points.map((p) => [p, pointLabel(p, s), size]).filter((l) => l[1]);
+    const taken = [...groups.flatMap((g) => g.items), ...frame].filter((i) => i.t === 'text').map(textBox);
+    add('Point labels', s.labelTidy
+      ? tidyLabels(entries, points, taken, w, h, (x, y, str, anchor) => label(x, y, str, o, anchor))
+      : entries.map(([p, str]) => label(p.x + p.r + size * 0.5, p.y, str)));
+    add('Frame text', frame);
     return groups;
   }
 
@@ -363,10 +438,74 @@
     return +Math.min(c.max, c.min + Math.round((v - c.min) / c.step) * c.step).toFixed(4);
   }
 
-  /** New values for every section not marked `keep`. */
-  function randomize(s, rand) {
+  // When each group draws itself in, as shares of the whole loop.
+  const TIMING = { 'Pixel zones': [0, 0.12], 'Frame text': [0, 0.12], Crosshair: [0, 0.2], Chain: [0.05, 0.4], Points: [0.12, 0.5], Connections: [0.25, 0.65], 'Point labels': [0.35, 0.68] };
+  const FADE = 0.9;
+
+  /** The scene at `t` (0–1) of a loop: it draws itself, holds, then fades so the end meets the start. */
+  function animate(scene, t) {
+    const fade = Math.min(1, Math.max(0, (1 - t) / (1 - FADE)));
+    if (t >= 0.68 && t <= FADE) return scene;
+    const out = [];
+    for (const { name, items } of scene) {
+      const [from, to] = TIMING[name], span = (to - from) * 0.35;
+      const at = (i, n) => { // Progress of the i-th of n parts, easing out.
+        const p = Math.min(1, Math.max(0, (t - from - (to - from - span) * (n > 1 ? i / (n - 1) : 0)) / span));
+        return 1 - (1 - p) ** 3;
+      };
+      const shown = items.flatMap((item, i) => {
+        if (item.t === 'path') {
+          const n = item.segs.length, own = items.length > 1 ? at(i, items.length) : 1;
+          const segs = item.segs.flatMap(([a, b, c, d], k) => {
+            const p = items.length > 1 ? own : at(k, n);
+            return p > 0 ? [[a, b, a + (c - a) * p, b + (d - b) * p]] : [];
+          });
+          return segs.length && fade > 0 ? [{ ...item, segs, opacity: item.opacity * fade }] : [];
+        }
+        const p = at(i, items.length), next = { ...item, opacity: item.opacity * p * fade };
+        if (p === 0 || fade === 0) return [];
+        if (item.t === 'circle') next.r = item.r * p;
+        if (item.t === 'rect') Object.assign(next, { x: item.x + (item.w * (1 - p)) / 2, y: item.y + (item.h * (1 - p)) / 2, w: item.w * p, h: item.h * p });
+        return [next];
+      });
+      if (shown.length) out.push({ name, items: shown });
+    }
+    return out;
+  }
+
+  const PAGES = { a4: [2480, 3508], a3: [3508, 4961], a2: [4961, 7016] };
+
+  /** Pixel size of a PNG export, and its DPI (0 for screen sizes). Print sizes fit inside the page. */
+  function exportSize(choiceKey, w, h) {
+    const page = PAGES[choiceKey], [pw, ph] = page ? (w > h ? [page[1], page[0]] : page) : [];
+    const k = page ? Math.min(pw / w, ph / h) : +choiceKey;
+    return { w: Math.round(w * k), h: Math.round(h * k), dpi: page ? 300 : 0 };
+  }
+
+  /** A copy of a PNG that also records its print resolution, which canvas exports leave out. */
+  function withDpi(png, dpi) {
+    const chunk = new Uint8Array(21), view = new DataView(chunk.buffer), perMetre = Math.round(dpi / 0.0254);
+    view.setUint32(0, 9);
+    chunk.set([0x70, 0x48, 0x59, 0x73], 4); // "pHYs"
+    view.setUint32(8, perMetre); view.setUint32(12, perMetre);
+    chunk[16] = 1;
+    let crc = ~0;
+    for (const byte of chunk.subarray(4, 17)) {
+      crc ^= byte;
+      for (let i = 0; i < 8; i++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    }
+    view.setUint32(17, ~crc >>> 0);
+    const out = new Uint8Array(png.length + 21), afterHeader = 33;
+    out.set(png.subarray(0, afterHeader)); out.set(chunk, afterHeader); out.set(png.subarray(afterHeader), afterHeader + 21);
+    return out;
+  }
+
+  const startLocked = () => new Set(SECTIONS.filter((s) => s.keep).map((s) => s.id));
+
+  /** New values for every section that isn't locked. */
+  function randomize(s, rand, locked = startLocked()) {
     const out = { ...s };
-    for (const sec of SECTIONS) if (!sec.keep) for (const c of sec.controls) {
+    for (const sec of SECTIONS) if (!sec.fixed && !locked.has(sec.id)) for (const c of sec.controls) {
       if (c.type === 'range') {
         const [lo, hi] = c.rnd, steps = Math.floor((hi - lo) / c.step + 1e-9);
         out[c.key] = +(lo + Math.floor(rand() * (steps + 1)) * c.step).toFixed(4);
@@ -376,5 +515,5 @@
     return out;
   }
 
-  return { PALETTES, ARTBOARDS, SECTIONS, colours, defaults, rng, tint, analyse, placePoints, connect, links, pointLabel, chain, intersections, buildScene, parseValue, randomize };
+  return { PALETTES, ARTBOARDS, SECTIONS, colours, defaults, rng, tint, analyse, placePoints, connect, links, pointLabel, chain, intersections, buildScene, textWidth, animate, exportSize, withDpi, clean, createHistory, startLocked, parseValue, randomize };
 });

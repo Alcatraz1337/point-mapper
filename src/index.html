@@ -11,14 +11,29 @@
   <div class="actions">
     <button id="open" class="primary">Open picture</button>
     <button id="random">Randomize all</button>
+    <button id="undo">Undo</button>
+    <button id="redo">Redo</button>
   </div>
+  <details open>
+    <summary>Saved looks</summary>
+    <div class="body">
+      <select id="looks" aria-label="Saved looks"></select>
+      <input id="lookName" type="text" maxlength="40" placeholder="Name this look" aria-label="Look name">
+      <div class="pair">
+        <button id="saveLook">Save look</button>
+        <button id="deleteLook">Delete look</button>
+      </div>
+    </div>
+  </details>
   <div id="controls"></div>
 </aside>
 <main>
   <header>
     <span id="status" role="status"></span>
+    <button id="play">Play</button>
     <button id="png">Save PNG</button>
     <button id="svg">Save SVG</button>
+    <button id="video">Save video</button>
     <button id="photocraft">Open in PhotoCraft</button>
   </header>
   <div id="stage">
@@ -29,6 +44,7 @@
     </div>
   </div>
 </main>
+<script src="vendor/mediabunny.min.js"></script>
 <script src="core.js"></script>
 <script src="render.js"></script>
 <script src="app.js"></script>

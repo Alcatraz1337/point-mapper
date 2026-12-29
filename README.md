@@ -2,7 +2,7 @@
 
 <p align="center">
   <b>Turn any picture into a map of circles, coordinates and connecting lines.</b><br>
-  A free, offline Windows app that exports PNG, and SVG that opens in PhotoCraft as editable shapes.
+  A free, offline Windows app that exports PNG, looping video, and SVG that opens in PhotoCraft as editable shapes.
 </p>
 
 <p align="center">
@@ -30,6 +30,12 @@
 | ![Orange squares joined into a triangle mesh over the wave](docs/images/example-signal.jpg) | ![Black circles over a pale version of the wave](docs/images/example-ink.jpg) | ![Green circles joined by a branching tree over a darkened wave](docs/images/example-phosphor.jpg) |
 | **Triangles** between points, labelled by rank | **Constellation** lines, labelled by brightness | A **tree** joining bright areas, labelled by colour code |
 
+## It moves, too
+
+<p align="center"><img src="docs/images/animation.gif" width="480" alt="Points appearing on the wave, a triangle mesh drawing itself between them, then fading out"></p>
+
+Press **Play** to watch the drawing build itself, and **Save video** to export it as a seamless loop.
+
 ## Features
 
 - **Finds the interesting spots for you.** Points land where the picture has the most contrast, light or shadow.
@@ -37,8 +43,13 @@
 - **Labels that measure the picture.** Show position, colour code, brightness, rank, or your own mix.
 - **Your colours.** Pick your own line and background colours, or tint each point from the picture.
 - **Live preview.** Every control redraws the artboard as you move it.
+- **Animation.** Save a looping MP4 or WebM of the drawing building itself.
+- **Saved looks.** Name a set of settings and use it on any picture.
+- **Undo everything.** Step back through every change, including Randomize all.
+- **Tidy labels.** Labels move aside so they don't cover each other.
+- **Print sizes.** Export PNGs for A4, A3 or A2 at 300 DPI, or just the overlay on a transparent background.
 - **Exact values.** Click the number beside any slider and type.
-- **Randomize all.** Get a new look in one click, without losing your picture, text or layout.
+- **Randomize all.** Get a new look in one click, and lock the sections you want to keep.
 - **Pixel zones.** Click the artboard to pixelate parts of the picture.
 - **Repeatable.** The same picture and settings always place the same points.
 - **Editable export.** Circles, points and labels stay separate shapes in PhotoCraft.
@@ -49,7 +60,7 @@
 1. Download the `.exe` from the [latest release](https://github.com/Alcatraz1337/point-mapper/releases/latest) and double-click it. There is nothing to install.
 2. Press **Open picture**, drop a picture on the window, or paste one.
 3. Move the sliders, or press **Randomize all** until something catches your eye.
-4. Press **Save PNG**, **Save SVG** or **Open in PhotoCraft**.
+4. Press **Save PNG**, **Save SVG**, **Save video** or **Open in PhotoCraft**.
 
 > [!NOTE]
 > The app isn't code-signed, so Windows may warn about an unknown publisher the first time you run it.
@@ -64,15 +75,20 @@
 | **Artboard** | Portrait 1200 × 1600, Square 1080 × 1080, Landscape 1920 × 1080, Story 1080 × 1920, Poster 1400 × 2000 |
 | **Palette** | Bone on black, Ink on paper, Signal orange, Cobalt on white, Phosphor green, or custom colours; points in the line colour or tinted from the picture |
 | **Detection** | What to look for, block size, threshold, most points, spacing |
-| **Points** | Circle or square, smallest and largest size, outline, size seed, label type and size, overlay opacity |
+| **Points** | Circle or square, smallest and largest size, outline, size seed, label type and size, tidy labels, overlay opacity |
 | **Connections** | Style, how far lines reach (for *All within reach*), and their weight |
 | **Circle chain** | Number of circles, angle, centre radius, size ratio, crossing marks |
 | **Crosshair** | Frame size, dash, line, and the star in the middle |
-| **Pixel zones** | Pixel size, zone size, outline, undo and clear |
+| **Pixel zones** | Pixel size, zone size, outline, remove last and clear |
 | **Frame text** | A line of text in each corner, and its size |
 | **Noise** | Amount of film grain |
+| **Export** | Include the picture or not, PNG size, video length and type |
 
-**Randomize all** leaves the picture, artboard size, frame text, pixel zones and circle chain as they are. It also keeps custom colours, a custom label, and labels or lines you've turned off.
+**Randomize all** skips every section with a closed padlock. Artboard, circle chain and pixel zones start locked; click a padlock to change that. Your picture, frame text and export settings are never randomized. It also keeps custom colours, a custom label, and labels or lines you've turned off.
+
+### Saved looks
+
+Type a name and press **Save look**. Choosing a look later changes everything except the picture, your pixel zones and the export settings. Looks are kept in `%APPDATA%\Point Mapper\looks.json`, which you can copy to another computer.
 
 ### Line styles
 
@@ -96,6 +112,18 @@
 
 Colours and brightness are measured on the picture itself, before opacity, noise and pixel zones.
 
+**Tidy labels** tries eight spots around each point, strongest point first, and leaves out a label that fits nowhere. Turn it off to show every label.
+
+### Exports
+
+| Export | Notes |
+|---|---|
+| **PNG** | Artboard size, 2 ×, 4 ×, or A4, A3 or A2 at 300 DPI. Print sizes fit inside the page. Lines and text are redrawn sharply; the picture can't gain detail it doesn't have. |
+| **SVG** | Always artboard size, since shapes scale cleanly |
+| **Video** | One loop of 2 to 20 seconds at artboard size, 30 frames a second, as MP4 (H.264) or WebM (VP9). No sound. |
+
+Turn off **Include the picture** to get only the overlay, on a transparent background, in PNG and SVG. Video always includes the picture.
+
 ### Keyboard
 
 | Key | Action |
@@ -104,7 +132,11 @@ Colours and brightness are measured on the picture itself, before opacity, noise
 | <kbd>Ctrl</kbd> + <kbd>V</kbd> | Paste a picture |
 | <kbd>Ctrl</kbd> + <kbd>S</kbd> | Save PNG |
 | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd> | Save SVG |
+| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> | Save or cancel video |
 | <kbd>Ctrl</kbd> + <kbd>E</kbd> | Open in PhotoCraft |
+| <kbd>Ctrl</kbd> + <kbd>Z</kbd> | Undo |
+| <kbd>Ctrl</kbd> + <kbd>Y</kbd> | Redo |
+| <kbd>Ctrl</kbd> + <kbd>P</kbd> | Play or stop the animation |
 
 While typing a slider value:
 
@@ -144,7 +176,7 @@ The lines are combined because PhotoCraft flattens an SVG with more than 2,000 e
 4. Stronger spots get larger shapes, with some variation from the size seed.
 5. Points are connected in the chosen style: by distance, or as a Delaunay mesh, Gabriel graph, minimum spanning tree or nearest neighbours.
 
-The preview, PNG and SVG are all drawn from the same list of shapes, which keeps them in step.
+The preview, PNG, SVG and video are all drawn from the same list of shapes, which keeps them in step.
 
 ## Development
 
@@ -166,9 +198,10 @@ npm run dist     # build dist/PointMapper-<version>.exe
 | `src/core.js` | Analysis, point placement and the list of shapes |
 | `src/render.js` | Canvas drawing, SVG writing, pixelation and grain |
 | `src/app.js` | Controls, picture loading and exports |
+| `src/vendor/` | Mediabunny, which writes the video files |
 | `test/` | Tests for the logic and the SVG output |
 
-The app has no runtime dependencies besides Electron. The [design notes](docs/superpowers/specs/2026-12-29-circle-mapper-design.md) explain the choices behind it.
+Besides Electron, the app bundles one library: [Mediabunny](https://github.com/Vanilagy/mediabunny) 1.66.8, unmodified, under the [MPL-2.0](src/vendor/mediabunny.LICENSE.txt). The [design notes](docs/superpowers/specs/2026-12-29-circle-mapper-design.md) explain the choices behind it.
 
 ## Credits
 
@@ -178,4 +211,4 @@ The app has no runtime dependencies besides Electron. The [design notes](docs/su
 
 ## License
 
-No license has been chosen yet, so the usual copyright rules apply to the code for now.
+No license has been chosen yet, so the usual copyright rules apply to Point Mapper's own code for now. Mediabunny keeps its own license.

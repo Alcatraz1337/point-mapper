@@ -26,15 +26,33 @@ ipcMain.handle('open-picture', async () => {
 });
 
 ipcMain.handle('save', async (_e, kind, name, data) => {
-  if (kind !== 'png' && kind !== 'svg') throw new Error('Unknown export type');
+  if (!['png', 'svg', 'mp4', 'webm'].includes(kind)) throw new Error('Unknown export type');
   const r = await dialog.showSaveDialog(win, {
     title: `Save ${kind.toUpperCase()}`,
-    defaultPath: path.join(app.getPath('pictures'), `${path.basename(name)}.${kind}`),
+    defaultPath: path.join(app.getPath(kind === 'png' || kind === 'svg' ? 'pictures' : 'videos'), `${path.basename(name)}.${kind}`),
     filters: [{ name: `${kind.toUpperCase()} file`, extensions: [kind] }],
   });
   if (r.canceled) return null;
   await fs.writeFile(r.filePath, data);
   return path.basename(r.filePath);
+});
+
+const looksFile = () => path.join(app.getPath('userData'), 'looks.json');
+
+ipcMain.handle('read-looks', async () => {
+  const text = await fs.readFile(looksFile(), 'utf8').catch((e) => { if (e.code === 'ENOENT') return '{}'; throw e; });
+  try {
+    return JSON.parse(text);
+  } catch { // Keep a damaged file for rescue instead of overwriting it with the next save.
+    await fs.rename(looksFile(), path.join(app.getPath('userData'), `looks-damaged-${Date.now()}.json`));
+    return {};
+  }
+});
+
+ipcMain.handle('write-looks', async (_e, looks) => {
+  const temp = `${looksFile()}.tmp`;
+  await fs.writeFile(temp, JSON.stringify(looks, null, 2));
+  await fs.rename(temp, looksFile());
 });
 
 async function findPhotoCraft() {
@@ -73,11 +91,16 @@ app.whenReady().then(() => {
       { type: 'separator' },
       { label: 'Save PNG…', accelerator: 'Ctrl+S', click: () => win.webContents.send('menu', 'png') },
       { label: 'Save SVG…', accelerator: 'Ctrl+Shift+S', click: () => win.webContents.send('menu', 'svg') },
+      { label: 'Save Video…', accelerator: 'Ctrl+Shift+V', click: () => win.webContents.send('menu', 'video') },
       { label: 'Open in PhotoCraft', accelerator: 'Ctrl+E', click: () => win.webContents.send('menu', 'photocraft') },
       { type: 'separator' }, { role: 'quit' },
     ] },
-    { role: 'editMenu' },
-    { label: 'View', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'togglefullscreen' }] },
+    { label: 'Edit', submenu: [
+      { label: 'Undo', accelerator: 'Ctrl+Z', click: () => win.webContents.send('menu', 'undo') },
+      { label: 'Redo', accelerator: 'Ctrl+Y', click: () => win.webContents.send('menu', 'redo') },
+      { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' },
+    ] },
+    { label: 'View', submenu: [{ label: 'Play or Stop Animation', accelerator: 'Ctrl+P', click: () => win.webContents.send('menu', 'play') }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'togglefullscreen' }] },
   ]));
   createWindow();
 });
