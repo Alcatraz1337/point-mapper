@@ -23,7 +23,7 @@
   // `when` [key, value] greys a control out unless that setting has that value.
   const range = (key, label, min, max, step, def, rnd) => ({ type: 'range', key, label, min, max, step, def, rnd: rnd || [min, max] });
   const choice = (key, label, options, def, rnd) => ({ type: 'choice', key, label, options, def, rnd: rnd || options.map((o) => o[0]) });
-  const color = (key, label, def) => ({ type: 'color', key, label, def });
+  const color = (key, label, def, palette = true) => ({ type: 'color', key, label, def, palette }); // `palette`: editing it starts a custom palette
   const only = (when, c) => ({ ...c, when });
   const toggle = (key, label, def) => ({ type: 'toggle', key, label, def });
   const text = (key, label, def) => ({ type: 'text', key, label, def });
@@ -38,6 +38,47 @@
       color('customInk', 'Lines and text', PALETTES.bone.ink),
       color('customBg', 'Background', PALETTES.bone.bg),
       choice('pointColour', 'Point colour', [['ink', 'Same as lines'], ['picture', 'From the picture']], 'ink'),
+    ] },
+    { id: 'motion', title: 'Motion blur', controls: [
+      choice('motionStyle', 'Style', [['none', 'None'], ['drag', 'Drag: one direction'], ['flow', 'Flow: along the edges'], ['zoom', 'Zoom: out from the centre']], 'none', ['drag', 'flow', 'zoom']),
+      range('motionLength', 'Length', 10, 800, 5, 220, [80, 500]),
+      range('motionAngle', 'Direction', 0, 360, 1, 205),
+      range('keepSharp', 'Keep sharp', 0, 1, 0.01, 0.6, [0.2, 0.9]),
+      range('sharpArea', 'Sharp area', 5, 200, 1, 60, [30, 120]),
+      range('centreX', 'Centre across', 0, 100, 1, 50, [30, 70]),
+      range('centreY', 'Centre down', 0, 100, 1, 35, [25, 65]),
+      range('lightTrails', 'Light trails', 0, 1, 0.01, 0, [0, 0]),
+    ] },
+    { id: 'edges', title: 'Edge lines', controls: [
+      choice('edgeStyle', 'Style', [['none', 'None'], ['speed', 'Speed lines'], ['burst', 'Burst from the centre'], ['spikes', 'Spikes off the edge'], ['contour', 'Contours along the edge']], 'none', ['speed', 'burst', 'spikes', 'contour']),
+      range('edgeCount', 'Lines', 10, 1500, 10, 420, [150, 900]),
+      range('edgeLength', 'Length', 10, 800, 5, 180, [60, 420]),
+      only(['edgeStyle', 'speed'], range('edgeAngle', 'Direction', 0, 360, 1, 205)),
+      range('edgeThreshold', 'Edge strength', 2, 95, 1, 30, [15, 55]),
+      range('edgeWeight', 'Line weight', 0.2, 8, 0.1, 1.2, [0.5, 3]),
+      choice('edgeColour', 'Colour', [['ink', 'Same as lines'], ['accent', 'Accent']], 'ink'),
+    ] },
+    { id: 'film', title: 'Film colour', keep: true, controls: [
+      choice('grade', 'Colour', [['none', 'Original'], ['cold', 'Cold blue'], ['ember', 'Ember'], ['acid', 'Acid green'], ['mono', 'Black and white'], ['duo', 'Palette colours']], 'none', ['cold', 'ember', 'acid', 'mono', 'duo']),
+      range('contrast', 'Hard contrast', 0, 1, 0.01, 0, [0, 0.8]),
+      range('filmGlow', 'Film glow', 0, 1, 0.01, 0, [0, 0.8]),
+    ] },
+    { id: 'glitch', title: 'Glitch', keep: true, controls: [
+      range('pixelSort', 'Pixel sort', 0, 1, 0.01, 0, [0, 0.7]),
+      range('slices', 'Slices', 0, 1, 0.01, 0, [0, 0.6]),
+      range('colourSplit', 'Colour split', 0, 60, 1, 0, [0, 24]),
+      range('halftone', 'Halftone dots', 0, 30, 1, 0, [0, 12]),
+      range('glitchSeed', 'Seed', 1, 999, 1, 7),
+    ] },
+    { id: 'industrial', title: 'Industrial graphics', keep: true, controls: [
+      color('accent', 'Accent', '#ff4f12', false),
+      choice('hazard', 'Warning stripes', [['none', 'None'], ['bottom', 'Bottom'], ['top', 'Top'], ['both', 'Top and bottom']], 'none', ['bottom', 'top', 'both']),
+      range('hazardSize', 'Stripe height', 6, 200, 1, 26, [14, 60]),
+      range('brackets', 'Target brackets', 0, 40, 1, 0, [0, 14]),
+      toggle('rulersOn', 'Rulers and corner marks', false),
+      toggle('barcodeOn', 'Barcode', false),
+      text('headline', 'Headline', ''),
+      range('headlineSize', 'Headline size', 20, 600, 5, 190, [90, 320]),
     ] },
     { id: 'detection', title: 'Detection', controls: [
       choice('mode', 'Look for', [['combined', 'Contrast and light'], ['contrast', 'Contrast'], ['bright', 'Bright areas'], ['dark', 'Dark areas']], 'combined'),
@@ -100,6 +141,21 @@
       choice('videoFormat', 'Video type', [['mp4', 'MP4'], ['webm', 'WebM']], 'mp4'),
     ] },
   ];
+
+  // Ready-made starting points. Anything not listed is at its default.
+  const LOOKS = {
+    'Cold drag': { imageOpacity: 1, motionStyle: 'flow', motionLength: 260, motionAngle: 205, keepSharp: 0.75, sharpArea: 55, lightTrails: 0.25, grade: 'cold', contrast: 0.35, filmGlow: 0.35, noise: 0.35, edgeStyle: 'speed', edgeCount: 260, edgeLength: 260, edgeWeight: 0.8, edgeThreshold: 35, connectStyle: 'none', labelKind: 'none', maxPoints: 12, chainOn: false, crosshairOn: false, overlayOpacity: 0.8, brackets: 3 },
+    'Signal burst': { imageOpacity: 0.9, palette: 'signal', motionStyle: 'zoom', motionLength: 420, keepSharp: 0.8, sharpArea: 70, centreY: 45, grade: 'mono', contrast: 0.7, edgeStyle: 'burst', edgeCount: 900, edgeLength: 420, edgeWeight: 1.6, edgeThreshold: 22, edgeColour: 'accent', connectStyle: 'none', maxPoints: 20, chainOn: false, crosshairOn: false, hazard: 'both', brackets: 6, rulersOn: true, noise: 0.3 },
+    'Warning label': { imageOpacity: 1, grade: 'mono', contrast: 0.85, halftone: 8, edgeStyle: 'none', maxPoints: 24, minRadius: 10, maxRadius: 40, shape: 'square', stroke: 2, connectStyle: 'none', labelKind: 'rank', labelSize: 14, chainOn: false, crosshairOn: false, hazard: 'both', hazardSize: 34, brackets: 5, rulersOn: true, barcodeOn: true, noise: 0.15 },
+    'Acid breakdown': { imageOpacity: 1, palette: 'phosphor', grade: 'acid', contrast: 0.6, pixelSort: 0.55, slices: 0.45, colourSplit: 10, edgeStyle: 'spikes', edgeCount: 500, edgeLength: 90, edgeWeight: 1.2, connectStyle: 'nearest', maxPoints: 40, chainOn: false, crosshairOn: false, accent: '#d8ff4a', brackets: 6, noise: 0.25 },
+    'Heat contour': { imageOpacity: 0.85, motionStyle: 'drag', motionLength: 320, motionAngle: 0, keepSharp: 0.55, sharpArea: 80, lightTrails: 0.4, grade: 'ember', contrast: 0.5, edgeStyle: 'contour', edgeCount: 420, edgeLength: 200, edgeWeight: 1.2, edgeThreshold: 20, connectStyle: 'none', labelKind: 'brightness', maxPoints: 16, chainOn: false, crosshairOn: false, accent: '#ffb566', rulersOn: true, barcodeOn: true, noise: 0.3 },
+  };
+
+  /** A ready-made look over the current artboard, frame text, headline and export choices. */
+  function useLook(name, s) {
+    const keep = SECTIONS.filter((x) => x.fixed || x.id === 'artboard').flatMap((x) => x.controls.map((c) => c.key)).concat('headline');
+    return { ...defaults(), ...LOOKS[name], ...Object.fromEntries(keep.map((k) => [k, s[k]])) };
+  }
 
   const colours = (s) => (s.palette === 'custom' ? { bg: s.customBg, ink: s.customInk } : PALETTES[s.palette]);
 
@@ -165,6 +221,67 @@
       const n = (x1 - x0) * (y1 - y0), mean = sum / n, dev = Math.sqrt(Math.max(0, sq / n - mean * mean));
       // Rounding error on flat blocks would otherwise count as faint contrast.
       out.push({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, brightness: mean < 1e-6 ? 0 : mean, contrast: dev < 0.01 ? 0 : dev, rgb: [r / n, g / n, b / n] });
+    }
+    return out;
+  }
+
+  const EDGE_CELL = 6;
+
+  /** Brightness slope for each small cell of the picture; `top` is a strong edge, ignoring rare extremes. */
+  function edgeField(rgba, w, h) {
+    const c = EDGE_CELL, gw = Math.ceil(w / c), gh = Math.ceil(h / c), n = gw * gh;
+    const l = new Float32Array(n), gx = new Float32Array(n), gy = new Float32Array(n), mag = new Float32Array(n);
+    analyse(rgba, w, h, c).forEach((b, i) => { l[i] = b.brightness; });
+    const at = (x, y) => l[Math.min(gh - 1, Math.max(0, y)) * gw + Math.min(gw - 1, Math.max(0, x))];
+    for (let y = 0, i = 0; y < gh; y++) for (let x = 0; x < gw; x++, i++) {
+      gx[i] = at(x + 1, y - 1) + 2 * at(x + 1, y) + at(x + 1, y + 1) - at(x - 1, y - 1) - 2 * at(x - 1, y) - at(x - 1, y + 1);
+      gy[i] = at(x - 1, y + 1) + 2 * at(x, y + 1) + at(x + 1, y + 1) - at(x - 1, y - 1) - 2 * at(x, y - 1) - at(x + 1, y - 1);
+      mag[i] = Math.hypot(gx[i], gy[i]);
+    }
+    return { gw, gh, gx, gy, mag, top: Float32Array.from(mag).sort()[Math.floor(n * 0.985)] };
+  }
+
+  /** Lines leaving the picture's edges, each cut in three so the overlay can thin them out: [near, middle, far]. */
+  function edgeLines(field, w, h, s) {
+    const out = [[], [], []];
+    if (s.edgeStyle === 'none' || !field || field.top < 8) return out; // Below that, it's a flat picture's noise.
+    const { gw, gh, gx, gy, mag, top } = field, rand = rng(s.seed), c = EDGE_CELL, found = [];
+    for (let y = 0, i = 0; y < gh; y++) for (let x = 0; x < gw; x++, i++) {
+      const m = Math.min(1, mag[i] / top), pick = rand(), vary = rand();
+      if (m < s.edgeThreshold / 100) continue;
+      // Only the crest of an edge counts, so a soft edge gives one row of lines, not several.
+      const ox = Math.round(gx[i] / mag[i]), oy = Math.round(gy[i] / mag[i]);
+      const beside = (k) => { const a = x + ox * k, b = y + oy * k; return a < 0 || b < 0 || a >= gw || b >= gh ? 0 : mag[b * gw + a]; };
+      if (beside(1) > mag[i] || beside(-1) > mag[i]) continue;
+      found.push({ x: Math.min(w, (x + 0.5) * c), y: Math.min(h, (y + 0.5) * c), nx: -gx[i] / mag[i], ny: -gy[i] / mag[i], m, order: pick ** (1 / m), vary });
+    }
+    found.sort((a, b) => b.order - a.order);
+    const a = (s.edgeAngle * Math.PI) / 180, cx = (s.centreX / 100) * w, cy = (s.centreY / 100) * h;
+    for (const e of found.slice(0, s.edgeCount)) {
+      const long = s.edgeLength * (0.25 + 0.75 * e.vary) * (0.5 + 0.5 * e.m);
+      if (s.edgeStyle === 'contour') {
+        const steps = Math.max(3, Math.round(long / (c * 1.5)));
+        let { x, y } = e, dx = -e.ny, dy = e.nx;
+        for (let k = 0; k < steps; k++) {
+          const i = Math.min(gh - 1, Math.floor(y / c)) * gw + Math.min(gw - 1, Math.floor(x / c));
+          if (mag[i] < top * 0.05) break;
+          let tx = -gy[i] / mag[i], ty = gx[i] / mag[i];
+          if (tx * dx + ty * dy < 0) { tx = -tx; ty = -ty; }
+          dx = dx * 0.5 + tx * 0.5; dy = dy * 0.5 + ty * 0.5;
+          const n = Math.hypot(dx, dy) || 1, x2 = x + (dx / n) * c * 1.5, y2 = y + (dy / n) * c * 1.5;
+          if (x2 < 0 || y2 < 0 || x2 > w || y2 > h) break;
+          out[Math.floor((k / steps) * 3)].push([x, y, x2, y2]);
+          x = x2; y = y2;
+        }
+        continue;
+      }
+      let dx = Math.cos(a), dy = -Math.sin(a);
+      if (s.edgeStyle === 'spikes') { dx = e.nx; dy = e.ny; }
+      if (s.edgeStyle === 'burst') { const n = Math.hypot(e.x - cx, e.y - cy) || 1; dx = (e.x - cx) / n; dy = (e.y - cy) / n; }
+      [0, 0.3, 0.62].forEach((from, k) => {
+        const to = [0.3, 0.62, 1][k];
+        out[k].push([e.x + dx * long * from, e.y + dy * long * from, e.x + dx * long * to, e.y + dy * long * to]);
+      });
     }
     return out;
   }
@@ -361,8 +478,48 @@
     return out;
   }
 
+  /** Warning stripes, brackets, rulers, barcode and headline, as [group name, items]. */
+  function industrial(w, h, s, points) {
+    const o = s.overlayOpacity, { ink } = colours(s), hot = s.accent, unit = Math.min(w, h), m = Math.round(unit * 0.035), out = [];
+    if (s.hazard !== 'none') {
+      const t = s.hazardSize, polys = [];
+      for (const y of [...(s.hazard !== 'bottom' ? [0] : []), ...(s.hazard !== 'top' ? [h - t] : [])]) for (let x = -t; x < w; x += t * 2) {
+        // Slanted bar, trimmed to the artboard: at the sides its slope is cut off square.
+        const left = Math.max(0, x), right = Math.min(w, x + 2 * t), edge = (px) => y + t - Math.min(t, Math.max(0, px - x)), low = (px) => y + t - Math.min(t, Math.max(0, px - x - t));
+        const xs = [left, Math.min(right, Math.max(left, x + t)), right];
+        polys.push([...xs.map((px) => [px, edge(px)]), ...xs.reverse().map((px) => [px, low(px)])]);
+      }
+      out.push(['Warning stripes', [{ t: 'poly', polys, fill: hot, opacity: o }]]);
+    }
+    if (s.rulersOn) {
+      const near = Math.round(unit * 0.012), segs = [], marks = [], gap = 20;
+      for (let y = m * 3; y <= h - m * 3; y += gap) { const long = Math.round((y - m * 3) / gap) % 5 === 0 ? 2 : 1; segs.push([near, y, near + 7 * long, y], [w - near, y, w - near - 7 * long, y]); }
+      for (const [x, y] of [[m * 2, m * 2.6], [w - m * 2, m * 2.6], [m * 2, h - m * 2.6], [w - m * 2, h - m * 2.6]]) marks.push([x - 12, y, x + 12, y], [x, y - 12, x, y + 12]);
+      out.push(['Rulers', [{ t: 'path', segs, stroke: ink, width: 1, opacity: 0.7 * o }, { t: 'path', segs: marks, stroke: hot, width: 2, opacity: o }]]);
+    }
+    if (s.brackets > 0 && points.length) {
+      const segs = points.slice(0, s.brackets).flatMap((p) => {
+        const r = Math.max(26, p.r * 1.8), a = r * 0.45;
+        return [[-1, -1], [1, -1], [1, 1], [-1, 1]].flatMap(([i, j]) => [[p.x + i * r, p.y + j * r, p.x + i * (r - a), p.y + j * r], [p.x + i * r, p.y + j * r, p.x + i * r, p.y + j * (r - a)]]);
+      });
+      out.push(['Target brackets', [{ t: 'path', segs, stroke: hot, width: 3, opacity: o }]]);
+    }
+    const foot = h - m - s.frameTextSize - unit * 0.03;
+    if (s.barcodeOn) { // Decoration only: it holds no data.
+      const rand = rng(s.seed + 5000), polys = [], tall = unit * 0.07, right = w - m, unitW = unit * 0.0022;
+      for (let x = right - unit * 0.22; x < right - unitW * 4;) {
+        const bar = unitW * (1 + Math.floor(rand() * 4));
+        polys.push([[x, foot - tall], [x + bar, foot - tall], [x + bar, foot], [x, foot]]);
+        x += bar + unitW * (1 + Math.floor(rand() * 3));
+      }
+      out.push(['Barcode', [{ t: 'poly', polys, fill: ink, opacity: o }]]);
+    }
+    if (s.headline.trim()) out.push(['Headline', [{ t: 'text', x: m, y: foot - (s.barcodeOn ? unit * 0.09 : 0), text: s.headline, size: s.headlineSize, anchor: 'start', fill: hot, opacity: o, bold: true }]]);
+    return out;
+  }
+
   /** Everything drawn above the picture, bottom to top, as named groups; empty groups are left out. */
-  function buildScene(w, h, s, points, zones) {
+  function buildScene(w, h, s, points, zones, field = null) {
     const { ink, bg } = colours(s), o = s.overlayOpacity, size = s.labelSize;
     const groups = [];
     const add = (name, items) => { if (items.length) groups.push({ name, items }); };
@@ -375,6 +532,9 @@
       const box = { t: 'rect', x: x0, y: y0, w: Math.min(w, z.x + s.zoneSize) - x0, h: Math.min(h, z.y + s.zoneSize) - y0, stroke: ink, width: 1, opacity: 0.5 * o };
       return [...(s.zoneOutline ? [box] : []), label(z.x, z.y, position(z), o, 'middle')];
     }));
+
+    add('Edge lines', edgeLines(field, w, h, s).flatMap((segs, i) => (segs.length
+      ? [{ t: 'path', segs, stroke: s.edgeColour === 'accent' ? s.accent : ink, width: s.edgeWeight * [1, 0.7, 0.4][i], opacity: [0.95, 0.6, 0.3][i] * o }] : [])));
 
     if (s.crosshairOn) {
       const cx = w / 2, cy = h / 2, f = (Math.min(w, h) * s.crosshairFrame) / 100, dash = [s.crosshairDash, s.crosshairDash], star = [];
@@ -426,6 +586,7 @@
     add('Point labels', s.labelTidy
       ? tidyLabels(entries, points, taken, w, h, (x, y, str, anchor) => label(x, y, str, o, anchor))
       : entries.map(([p, str]) => label(p.x + p.r + size * 0.5, p.y, str)));
+    for (const [name, items] of industrial(w, h, s, points)) add(name, items);
     add('Frame text', frame);
     return groups;
   }
@@ -439,7 +600,7 @@
   }
 
   // When each group draws itself in, as shares of the whole loop.
-  const TIMING = { 'Pixel zones': [0, 0.12], 'Frame text': [0, 0.12], Crosshair: [0, 0.2], Chain: [0.05, 0.4], Points: [0.12, 0.5], Connections: [0.25, 0.65], 'Point labels': [0.35, 0.68] };
+  const TIMING = { 'Pixel zones': [0, 0.12], 'Frame text': [0, 0.12], 'Edge lines': [0.05, 0.6], 'Warning stripes': [0, 0.15], Rulers: [0, 0.3], 'Target brackets': [0.3, 0.6], Barcode: [0.1, 0.3], Headline: [0, 0.2], Crosshair: [0, 0.2], Chain: [0.05, 0.4], Points: [0.12, 0.5], Connections: [0.25, 0.65], 'Point labels': [0.35, 0.68] };
   const FADE = 0.9;
 
   /** The scene at `t` (0–1) of a loop: it draws itself, holds, then fades so the end meets the start. */
@@ -515,5 +676,5 @@
     return out;
   }
 
-  return { PALETTES, ARTBOARDS, SECTIONS, colours, defaults, rng, tint, analyse, placePoints, connect, links, pointLabel, chain, intersections, buildScene, textWidth, animate, exportSize, withDpi, clean, createHistory, startLocked, parseValue, randomize };
+  return { PALETTES, ARTBOARDS, SECTIONS, LOOKS, useLook, edgeField, edgeLines, colours, defaults, rng, tint, analyse, placePoints, connect, links, pointLabel, chain, intersections, buildScene, textWidth, animate, exportSize, withDpi, clean, createHistory, startLocked, parseValue, randomize };
 });

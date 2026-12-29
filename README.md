@@ -1,7 +1,7 @@
 <h1 align="center">Point Mapper</h1>
 
 <p align="center">
-  <b>Turn any picture into a map of circles, coordinates and connecting lines.</b><br>
+  <b>Turn any picture into a map of circles, coordinates and connecting lines, or tear it up with motion blur, speed lines and glitches.</b><br>
   A free, offline Windows app that exports PNG, looping video, and SVG that opens in PhotoCraft as editable shapes.
 </p>
 
@@ -30,6 +30,12 @@
 | ![Orange squares joined into a triangle mesh over the wave](docs/images/example-signal.jpg) | ![Black circles over a pale version of the wave](docs/images/example-ink.jpg) | ![Green circles joined by a branching tree over a darkened wave](docs/images/example-phosphor.jpg) |
 | **Triangles** between points, labelled by rank | **Constellation** lines, labelled by brightness | A **tree** joining bright areas, labelled by colour code |
 
+## Five aggressive looks, ready to use
+
+![The wave in five styles: cold blue motion blur, orange lines bursting from the edges, a black and white dot screen with warning stripes, an acid green glitch, and a hot smear with contour lines](docs/images/looks.jpg)
+
+Choose one under **Saved looks → Ready-made**: Cold drag, Signal burst, Warning label, Acid breakdown or Heat contour. Then change anything you like.
+
 ## It moves, too
 
 <p align="center"><img src="docs/images/animation.gif" width="480" alt="Points appearing on the wave, a triangle mesh drawing itself between them, then fading out"></p>
@@ -40,6 +46,10 @@ Press **Play** to watch the drawing build itself, and **Save video** to export i
 
 - **Finds the interesting spots for you.** Points land where the picture has the most contrast, light or shadow.
 - **Five ways to connect them.** Everything within reach, a triangle mesh, a constellation, a branching tree, or each point's nearest two.
+- **Motion blur with a sharp centre.** Drag the picture one way, along its own edges, or out from a point, like a slow-shutter photo with flash.
+- **Lines from the edges.** Speed lines, bursts, spikes or contours that start where the picture has edges.
+- **Industrial graphics.** Warning stripes, target brackets, rulers, a barcode and a big headline.
+- **Film and glitch effects.** Cold, ember and acid colour, film glow, pixel sorting, slices, colour split and halftone.
 - **Labels that measure the picture.** Show position, colour code, brightness, rank, or your own mix.
 - **Your colours.** Pick your own line and background colours, or tint each point from the picture.
 - **Live preview.** Every control redraws the artboard as you move it.
@@ -74,6 +84,11 @@ Press **Play** to watch the drawing build itself, and **Save video** to export i
 | **Picture** | Opacity over the palette's background colour |
 | **Artboard** | Portrait 1200 × 1600, Square 1080 × 1080, Landscape 1920 × 1080, Story 1080 × 1920, Poster 1400 × 2000 |
 | **Palette** | Bone on black, Ink on paper, Signal orange, Cobalt on white, Phosphor green, or custom colours; points in the line colour or tinted from the picture |
+| **Motion blur** | Style, length, direction, how much stays sharp and where, light trails |
+| **Edge lines** | Style, number, length, direction, edge strength, weight, colour |
+| **Film colour** | Colour treatment, hard contrast, film glow |
+| **Glitch** | Pixel sort, slices, colour split, halftone dots, seed |
+| **Industrial graphics** | Accent colour, warning stripes, target brackets, rulers, barcode, headline |
 | **Detection** | What to look for, block size, threshold, most points, spacing |
 | **Points** | Circle or square, smallest and largest size, outline, size seed, label type and size, tidy labels, overlay opacity |
 | **Connections** | Style, how far lines reach (for *All within reach*), and their weight |
@@ -84,11 +99,34 @@ Press **Play** to watch the drawing build itself, and **Save video** to export i
 | **Noise** | Amount of film grain |
 | **Export** | Include the picture or not, PNG size, video length and type |
 
-**Randomize all** skips every section with a closed padlock. Artboard, circle chain and pixel zones start locked; click a padlock to change that. Your picture, frame text and export settings are never randomized. It also keeps custom colours, a custom label, and labels or lines you've turned off.
+**Randomize all** skips every section with a closed padlock. Artboard, film colour, glitch, industrial graphics, circle chain and pixel zones start locked; click a padlock to change that. Your picture, frame text and export settings are never randomized. It also keeps custom colours, a custom label, and anything whose style is set to None.
 
 ### Saved looks
 
 Type a name and press **Save look**. Choosing a look later changes everything except the picture, your pixel zones and the export settings. Looks are kept in `%APPDATA%\Point Mapper\looks.json`, which you can copy to another computer.
+
+Ready-made looks keep your artboard, frame text, headline and export settings.
+
+### Motion blur
+
+| Style | What it does | Known as |
+|---|---|---|
+| **Drag** | Smears the picture in one direction | Motion blur, dragging the shutter |
+| **Flow** | Smears along the picture's own edges, for a liquid look | Line integral convolution |
+| **Zoom** | Smears outwards from the centre | Zoom or radial blur |
+
+**Keep sharp** mixes the clear picture back in around the centre, as a flash does at the end of a long exposure (rear-curtain sync). **Light trails** pulls streaks of light out of bright edges. Directions are in degrees: 0 is right, 90 is up.
+
+### Edge lines
+
+| Style | What it draws |
+|---|---|
+| **Speed lines** | Every line goes the same way |
+| **Burst from the centre** | Lines shoot away from the motion blur's centre |
+| **Spikes off the edge** | Lines stand straight out from each edge, towards the darker side |
+| **Contours along the edge** | Lines trace the edges |
+
+Edges are found on the original picture, so blurring doesn't move the lines. In SVG they are shapes, not pixels.
 
 ### Line styles
 
@@ -110,7 +148,7 @@ Type a name and press **Save look**. Choosing a look later changes everything ex
 | **Rank** | `014` | Order of strength, starting at 001 |
 | **Custom** | `014 / #C8A15A` | Your own text, using `{x}` `{y}` `{hex}` `{light}` `{rank}` |
 
-Colours and brightness are measured on the picture itself, before opacity, noise and pixel zones.
+Colours and brightness are measured on the picture itself, before opacity, noise, pixel zones and picture effects.
 
 **Tidy labels** tries eight spots around each point, strongest point first, and leaves out a label that fits nowhere. Turn it off to show every label.
 
@@ -118,7 +156,7 @@ Colours and brightness are measured on the picture itself, before opacity, noise
 
 | Export | Notes |
 |---|---|
-| **PNG** | Artboard size, 2 ×, 4 ×, or A4, A3 or A2 at 300 DPI. Print sizes fit inside the page. Lines and text are redrawn sharply; the picture can't gain detail it doesn't have. |
+| **PNG** | Artboard size, 2 ×, 4 ×, or A4, A3 or A2 at 300 DPI. Print sizes fit inside the page. Lines and text are redrawn sharply; the picture can't gain detail it doesn't have. With motion blur, film colour or glitch on, the picture is made at artboard size and enlarged. |
 | **SVG** | Always artboard size, since shapes scale cleanly |
 | **Video** | One loop of 2 to 20 seconds at artboard size, 30 frames a second, as MP4 (H.264) or WebM (VP9). No sound. |
 
@@ -164,7 +202,10 @@ While typing a slider value:
 | Points, circle chain, crosshair | Separate shape layers in named groups |
 | Labels and frame text | Outlines you can reshape, but not retype |
 | Connecting lines | One shape layer |
-| Picture, noise and pixelated areas | One pixel layer |
+| Edge lines | Three shape layers, from strong to faint |
+| Warning stripes, brackets, rulers, barcode | Shape layers |
+| Headline | Outlines |
+| Picture, with its blur, colour, glitch, noise and pixelated areas | One pixel layer |
 
 The lines are combined because PhotoCraft flattens an SVG with more than 2,000 elements. Tested with PhotoCraft 0.23.1.
 
@@ -196,6 +237,7 @@ npm run dist     # build dist/PointMapper-<version>.exe
 | `main.js` | Window, menus, file dialogs, launching PhotoCraft |
 | `preload.js` | The few functions the window is allowed to call |
 | `src/core.js` | Analysis, point placement and the list of shapes |
+| `src/effects.js` | Motion blur, film colour and glitch effects |
 | `src/render.js` | Canvas drawing, SVG writing, pixelation and grain |
 | `src/app.js` | Controls, picture loading and exports |
 | `src/vendor/` | Mediabunny, which writes the video files |

@@ -9,7 +9,7 @@
     for (const { items } of scene) for (const i of items) {
       ctx.globalAlpha = i.opacity;
       if (i.t === 'text') {
-        ctx.font = `${i.size}px ${FONT}`;
+        ctx.font = `${i.bold ? 'bold ' : ''}${i.size}px ${FONT}`;
         ctx.textAlign = { start: 'left', middle: 'center', end: 'right' }[i.anchor];
         ctx.textBaseline = 'alphabetic';
         ctx.fillStyle = i.fill;
@@ -19,6 +19,7 @@
       ctx.beginPath();
       if (i.t === 'circle') ctx.arc(i.x, i.y, i.r, 0, Math.PI * 2);
       else if (i.t === 'rect') ctx.rect(i.x, i.y, i.w, i.h);
+      else if (i.t === 'poly') for (const p of i.polys) { p.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); }
       else for (const [x1, y1, x2, y2] of i.segs) { ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); }
       if (i.fill) { ctx.fillStyle = i.fill; ctx.fill(); }
       if (i.stroke) {
@@ -37,11 +38,12 @@
     .replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
   function element(i) {
-    if (i.t === 'text') return `<text x="${n(i.x)}" y="${n(i.y)}" font-family="${FONT}" font-size="${n(i.size)}" text-anchor="${i.anchor}" fill="${i.fill}" fill-opacity="${n(i.opacity)}">${esc(i.text)}</text>`;
+    if (i.t === 'text') return `<text x="${n(i.x)}" y="${n(i.y)}" font-family="${FONT}" font-size="${n(i.size)}"${i.bold ? ' font-weight="bold"' : ''} text-anchor="${i.anchor}" fill="${i.fill}" fill-opacity="${n(i.opacity)}">${esc(i.text)}</text>`;
     const fill = i.fill ? `fill="${i.fill}" fill-opacity="${n(i.opacity)}"` : 'fill="none"';
     const stroke = i.stroke ? ` stroke="${i.stroke}" stroke-opacity="${n(i.opacity)}" stroke-width="${n(i.width)}"${i.dash ? ` stroke-dasharray="${i.dash.map(n).join(' ')}"` : ''}` : '';
     if (i.t === 'circle') return `<circle cx="${n(i.x)}" cy="${n(i.y)}" r="${n(i.r)}" ${fill}${stroke}/>`;
     if (i.t === 'rect') return `<rect x="${n(i.x)}" y="${n(i.y)}" width="${n(i.w)}" height="${n(i.h)}" ${fill}${stroke}/>`;
+    if (i.t === 'poly') return `<path d="${i.polys.map((p) => `M${p.map(([x, y]) => `${n(x)} ${n(y)}`).join('L')}Z`).join('')}" ${fill}${stroke}/>`;
     return `<path d="${i.segs.map(([a, b, c, d]) => `M${n(a)} ${n(b)}L${n(c)} ${n(d)}`).join('')}" ${fill}${stroke}/>`;
   }
 

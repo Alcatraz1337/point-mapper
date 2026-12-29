@@ -4,6 +4,7 @@
   // CPU drawing throughout: Chromium's GPU and CPU edges differ, so a saved PNG could differ from the preview.
   const board = $('board'), ctx = board.getContext('2d', { willReadFrequently: true });
   const base = document.createElement('canvas'), baseCtx = base.getContext('2d', { willReadFrequently: true });
+  const styled = document.createElement('canvas'), styledCtx = styled.getContext('2d', { willReadFrequently: true });
   let settings = Core.defaults();
   let picture = null; // { bitmap, name, id }
   let zones = [];
@@ -34,12 +35,14 @@
     settings = next;
   }
 
-  /** Fills a canvas with the picture, cropped to cover it. */
-  function drawPicture(c, w, h, opacity) {
+  const EFFECT_KEYS = SECTIONS.filter((x) => ['motion', 'film', 'glitch'].includes(x.id)).flatMap((x) => x.controls.map((c) => c.key));
+
+  /** Fills a canvas with a picture, cropped to cover it. */
+  function drawPicture(c, w, h, opacity, bitmap = picture.bitmap) {
     c.canvas.width = w; c.canvas.height = h;
     c.fillStyle = Core.colours(settings).bg;
     c.fillRect(0, 0, w, h);
-    const { bitmap } = picture, iw = bitmap.width, ih = bitmap.height, k = Math.max(w / iw, h / ih);
+    const iw = bitmap.width, ih = bitmap.height, k = Math.max(w / iw, h / ih);
     c.globalAlpha = opacity;
     c.imageSmoothingQuality = 'high';
     c.drawImage(bitmap, (w - iw * k) / 2, (h - ih * k) / 2, iw * k, ih * k);
@@ -49,7 +52,18 @@
   /** The finished picture layer (opacity, pixel zones, noise), `k` times the artboard size. */
   function drawBase(c, w, h, k) {
     const s = settings;
-    drawPicture(c, w, h, s.imageOpacity);
+    if (Effects.active(s)) {
+      // Effects are made at artboard size whatever the export, so every size looks like the preview.
+      const { w: aw, h: ah } = size(), colours = Core.colours(s);
+      memo('styled', [picture.id, aw, ah, colours, EFFECT_KEYS.map((key) => s[key])], () => {
+        drawPicture(styledCtx, aw, ah, 1);
+        const px = styledCtx.getImageData(0, 0, aw, ah);
+        Effects.apply(px.data, aw, ah, s, colours, Core.rng);
+        styledCtx.putImageData(px, 0, 0);
+        return true;
+      });
+      drawPicture(c, w, h, s.imageOpacity, styled);
+    } else drawPicture(c, w, h, s.imageOpacity);
     if (!zones.length && s.noise <= 0) return;
     const px = c.getImageData(0, 0, w, h);
     Render.mosaic(px.data, w, h, zones.map((z) => ({ x: z.x * k, y: z.y * k })), s.pixelSize * k, s.zoneSize * k);
@@ -77,11 +91,16 @@
       drawPicture(baseCtx, w, h, 1);
       return Core.analyse(baseCtx.getImageData(0, 0, w, h).data, w, h, s.blockSize);
     });
-    memo('base', [picture.id, w, h, bg, s.imageOpacity, s.noise, zones, zones.length && [s.pixelSize, s.zoneSize]], () => {
+    const field = s.edgeStyle === 'none' ? null : memo('field', [picture.id, w, h, bg], () => {
+      cache.base = null;
+      drawPicture(baseCtx, w, h, 1);
+      return Core.edgeField(baseCtx.getImageData(0, 0, w, h).data, w, h);
+    });
+    memo('base', [picture.id, w, h, bg, s.imageOpacity, s.noise, Core.colours(s), EFFECT_KEYS.map((key) => s[key]), zones, zones.length && [s.pixelSize, s.zoneSize]], () => {
       drawBase(baseCtx, w, h, 1);
       return true;
     });
-    const scene = memo('scene', [picture.id, s, zones], () => Core.buildScene(w, h, s, Core.placePoints(blocks, s), zones));
+    const scene = memo('scene', [picture.id, s, zones], () => Core.buildScene(w, h, s, Core.placePoints(blocks, s), zones, field));
     ctx.drawImage(base, 0, 0);
     const t = playing ? ((performance.now() - playStart) / 1000 / s.videoSeconds) % 1 : null;
     Render.paint(ctx, playing ? Core.animate(scene, t) : scene);
@@ -247,6 +266,7 @@
     };
     if (c.type === 'color') {
       const input = el('input', { type: 'color', oninput: () => {
+        if (!c.palette) { set(input.value); return; }
         // Editing either colour starts a custom palette from the one on screen.
         remember(c.key);
         const { ink, bg } = Core.colours(settings);
@@ -254,7 +274,7 @@
         syncAll();
         redraw();
       } });
-      sync.push(() => { input.value = Core.colours(settings)[c.key === 'customInk' ? 'ink' : 'bg']; });
+      sync.push(() => { input.value = !c.palette ? settings[c.key] : Core.colours(settings)[c.key === 'customInk' ? 'ink' : 'bg']; });
       return el('label', { className: 'swatch' }, c.label, input);
     }
     if (c.type === 'toggle') {
@@ -316,7 +336,7 @@
 
   const syncAll = () => { sync.forEach((f) => f()); refreshGates(); };
 
-  const startOpen = ['image', 'artboard', 'palette', 'detection', 'shapes', 'connections'];
+  const startOpen = ['image', 'artboard', 'motion', 'edges'];
   for (const s of SECTIONS) {
     const body = el('div', { className: 'body' }, ...s.controls.map((c) => gate(c, control(c))));
     if (s.id === 'pixelate') {
@@ -336,9 +356,10 @@
 
   function listLooks(selected = '') {
     const names = Object.keys(looks).sort((a, b) => a.localeCompare(b));
-    $('looks').replaceChildren(el('option', { value: '' }, names.length ? 'Choose a look' : 'No saved looks yet'), ...names.map((n) => el('option', { value: n }, n)));
+    $('looks').replaceChildren(el('option', { value: '' }, 'Choose a look'),
+      ...(names.length ? [el('optgroup', { label: 'Yours' }, ...names.map((n) => el('option', { value: n }, n)))] : []),
+      el('optgroup', { label: 'Ready-made' }, ...Object.keys(Core.LOOKS).map((n) => { const o = el('option', { value: `ready:${n}` }, n); o.dataset.ready = n; return o; })));
     $('looks').value = selected;
-    $('looks').disabled = !names.length;
     $('deleteLook').disabled = !selected;
   }
 
@@ -354,7 +375,16 @@
   }
 
   $('looks').onchange = () => {
-    const name = $('looks').value;
+    const name = $('looks').value, { ready } = $('looks').selectedOptions[0].dataset;
+    if (ready) {
+      $('lookName').value = '';
+      $('deleteLook').disabled = true;
+      remember('look' + performance.now());
+      apply(Core.useLook(ready, settings));
+      syncAll();
+      redraw();
+      return;
+    }
     $('lookName').value = name;
     $('deleteLook').disabled = !name;
     if (!name) return;
